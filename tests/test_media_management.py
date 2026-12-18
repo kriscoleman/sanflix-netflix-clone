@@ -3,6 +3,7 @@
 import json
 import os
 import sqlite3
+import subprocess
 from pathlib import Path
 import sys
 import tempfile
@@ -143,6 +144,17 @@ class MediaManagementTests(unittest.TestCase):
         result = scan_media.scan_library_files(str(root), allow_symlinks=False)
         self.assertEqual(result["discovered"], 0)
         self.assertEqual(outside.read_bytes(), b"outside")
+
+    def test_scan_preserves_ffprobe_failure_details_for_mounted_files(self):
+        root = self.root / "mounted"; root.mkdir()
+        (root / "Unreadable.mp4").write_bytes(b"fixture")
+        failure = subprocess.CompletedProcess(
+            ["ffprobe"], 1, "", "Permission denied while opening mounted media")
+        with patch("scan_media.subprocess.run", return_value=failure):
+            result = scan_media.scan_library_files(str(root))
+        self.assertEqual(result["discovered"], 1)
+        self.assertFalse(result["complete"])
+        self.assertIn("Permission denied while opening mounted media", result["errors"][0])
 
     def test_virtual_path_rejects_traversal_and_unauthorized_paths(self):
         root = self.root / "mount"; root.mkdir()

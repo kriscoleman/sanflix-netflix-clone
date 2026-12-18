@@ -20,6 +20,11 @@ BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 MEDIA_DIR = os.path.join(BASE_DIR, "media")
 DATABASE_DIR = os.path.join(BASE_DIR, "database")
 DATABASE_FILE = os.path.join(DATABASE_DIR, "media_library.json")
+FFPROBE_TIMEOUT_SECONDS = 120
+
+
+class MediaProbeError(ValueError):
+    """FFprobe could not read a media file; message includes its diagnostic."""
 
 # Ensure ffmpeg is in PATH
 ffmpeg_path = os.path.join(os.environ.get("LOCALAPPDATA", ""), "ffmpegio", "ffmpeg-downloader", "ffmpeg", "bin")
@@ -63,23 +68,39 @@ def format_bitrate(bitrate):
     return f"{int(kbps)} kbps"
 
 
-def get_metadata(filepath):
-    """Extract video metadata using ffprobe."""
+def get_metadata(filepath, *, strict=False):
+    """Extract media metadata and preserve FFprobe diagnostics on failures."""
     try:
         cmd = [
             "ffprobe",
-            "-v", "quiet",
+            "-v", "error",
             "-print_format", "json",
             "-show_format",
             "-show_streams",
             filepath
         ]
-        result = subprocess.run(cmd, capture_output=True, text=True, encoding='utf-8', errors='replace', timeout=30)
+        result = subprocess.run(cmd, capture_output=True, text=True, encoding='utf-8', errors='replace',
+                                timeout=FFPROBE_TIMEOUT_SECONDS)
         if result.returncode != 0:
+            detail = " ".join((result.stderr or "").split())[:800]
+            message = f"FFprobe exited with code {result.returncode}"
+            if detail:
+                message += f": {detail}"
+            print(f"  - Metadata error for {filepath}: {message}", file=sys.stderr)
+            if strict:
+                raise MediaProbeError(message)
             return None
         return json.loads(result.stdout)
     except (OSError, subprocess.TimeoutExpired, json.JSONDecodeError) as e:
-        print(f"  - Metadata error: {e}")
+        if isinstance(e, subprocess.TimeoutExpired):
+            message = f"FFprobe timed out after {FFPROBE_TIMEOUT_SECONDS} seconds."
+        elif isinstance(e, json.JSONDecodeError):
+            message = "FFprobe returned invalid JSON."
+        else:
+            message = f"FFprobe could not start: {e}"
+        print(f"  - Metadata error for {filepath}: {message}", file=sys.stderr)
+        if strict:
+            raise MediaProbeError(message) from e
         return None
 
 
@@ -180,9 +201,10 @@ def _stream_tracks(metadata, codec_type):
     return tracks
 
 
-def scan_file(filepath, media_root, content_type="mixed", *, series_root=False, include_artwork=True):
+def scan_file(filepath, media_root, content_type="mixed", *, series_root=False, include_artwork=True,
+              strict_probe=False):
     """Extract one catalog record while preserving the source file byte-for-byte."""
-    metadata = get_metadata(filepath)
+    metadata = get_metadata(filepath, strict=strict_probe)
     streams = metadata.get("streams", []) if metadata else []
     if not metadata or not any(stream.get("codec_type") in {"video", "audio"} for stream in streams):
         return None
@@ -282,9 +304,9 @@ def scan_library_files(root, content_type="mixed", allow_symlinks=False, *, incl
             try:
                 category = content_type
                 entry = scan_file(filepath, root, category, series_root=content_type == "series",
-                                  include_artwork=include_artwork)
+                                  include_artwork=include_artwork, strict_probe=True)
                 if entry is None:
-                    errors.append(f"{relative}: FFprobe could not read this media file.")
+                    errors.append(f"{relative}: FFprobe found no audio or video streams.")
                     continue
                 entry["relative_path"] = relative
                 entries.append(entry)
