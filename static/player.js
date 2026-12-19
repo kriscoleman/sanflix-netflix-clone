@@ -492,6 +492,7 @@
                     try { playerTags = await requestJSON('/api/tags'); }
                     catch (error) { playerTags = []; status.textContent = error.message; }
                     document.getElementById('player-rename').value = mediaData.filename || '';
+                    document.getElementById('player-tag-entry').classList.add('hidden');
                     renderPlayerTags();
                 }
             }
@@ -507,6 +508,7 @@
                     if (!tag) return;
                     await requestJSON('/api/admin/tags/assign', {method:'POST', body:{item_id:mediaId, tag_ids:[tag.id], mode:'add'}});
                     mediaData.tags = [...(mediaData.tags || []), tag]; document.getElementById('player-tag-input').value = ''; document.getElementById('player-tag-suggestions').classList.add('hidden'); renderPlayerTags();
+                    document.getElementById('player-tag-entry').classList.add('hidden');
                 } catch (error) { status.textContent = error.message; }
             }
             function updatePlayerSuggestions() {
@@ -523,6 +525,7 @@
                 catch (error) { document.getElementById('player-manage-status').textContent = error.message; }
             });
             document.getElementById('player-tag-input').addEventListener('input', updatePlayerSuggestions);
+            document.getElementById('player-tag-reveal').addEventListener('click', () => { const entry = document.getElementById('player-tag-entry'); entry.classList.remove('hidden'); document.getElementById('player-tag-input').focus(); });
             document.getElementById('player-tag-input').addEventListener('keydown', event => { if (event.key !== 'Enter') return; event.preventDefault(); const first = document.querySelector('#player-tag-suggestions [data-player-add]'); const value = event.currentTarget.value.trim(); if (first) addPlayerLabel(first.dataset.playerAdd); else if (value) { const exact = playerTags.find(tag => tag.name.toLocaleLowerCase() === value.toLocaleLowerCase()); addPlayerLabel(exact?.id, exact ? null : value); } });
             document.getElementById('player-tag-add').addEventListener('click', () => { const value = document.getElementById('player-tag-input').value.trim(); if (!value) return; const exact = playerTags.find(tag => tag.name.toLocaleLowerCase() === value.toLocaleLowerCase()); addPlayerLabel(exact?.id, exact ? null : value); });
             document.getElementById('player-tag-suggestions').addEventListener('click', event => { const add = event.target.closest('[data-player-add]'); if (add) addPlayerLabel(add.dataset.playerAdd); else if (event.target.closest('[data-player-create]')) addPlayerLabel(null, document.getElementById('player-tag-input').value.trim()); });
