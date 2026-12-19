@@ -35,7 +35,7 @@
     toastTimer;
   const browseReturnKey = "sanflix_browse_return_v1";
   let pendingBrowseRestore = null;
-  let galleryItems = [], galleryIndex = 0, galleryZoomed = false;
+  let galleryItems = [], galleryIndex = 0, galleryScale = 1, galleryX = 0, galleryY = 0, galleryTimer = null;
   const names = {
     all: "Your next great watch",
     movie: "Movies",
@@ -285,9 +285,11 @@
     const folder = String(item.relative_path || item.filename || "").split("/").slice(0, -1).join("/");
     return media.filter(photo => isPhoto(photo) && photo.library_id === item.library_id && String(photo.relative_path || photo.filename || "").split("/").slice(0, -1).join("/") === folder).sort((a,b) => String(a.filename).localeCompare(String(b.filename)));
   }
-  function openGallery(items, id) { galleryItems = items; galleryIndex = Math.max(0, items.findIndex(item => item.id === id)); galleryZoomed = false; $("photo-gallery").classList.remove("hidden"); $("photo-gallery").focus(); renderGallery(); }
-  function renderGallery() { const item = galleryItems[galleryIndex]; if (!item) return; $("gallery-image").src = Sanflix.streamURL(item.file); $("gallery-image").classList.toggle("zoomed", galleryZoomed); $("gallery-caption").textContent = item.title || item.filename; $("gallery-count").textContent = `${galleryIndex + 1} / ${galleryItems.length}`; }
-  function moveGallery(delta) { if (!galleryItems.length) return; galleryIndex = (galleryIndex + delta + galleryItems.length) % galleryItems.length; galleryZoomed = false; renderGallery(); }
+  function resetPhotoTransform() { galleryScale = 1; galleryX = 0; galleryY = 0; }
+  function closeGallery() { $("photo-gallery").classList.add("hidden"); clearInterval(galleryTimer); galleryTimer = null; $("gallery-autoplay").textContent = "Play slideshow"; }
+  function openGallery(items, id) { galleryItems = items; galleryIndex = Math.max(0, items.findIndex(item => item.id === id)); resetPhotoTransform(); $("photo-gallery").classList.remove("hidden"); $("photo-gallery").focus(); renderGallery(); }
+  function renderGallery() { const item = galleryItems[galleryIndex]; if (!item) return; const image = $("gallery-image"); image.src = Sanflix.streamURL(item.file); image.style.transform = `translate(${galleryX}px, ${galleryY}px) scale(${galleryScale})`; image.classList.toggle("zoomed", galleryScale > 1); $("gallery-caption").textContent = item.title || item.filename; $("gallery-count").textContent = `${galleryIndex + 1} / ${galleryItems.length}`; }
+  function moveGallery(delta) { if (!galleryItems.length) return; galleryIndex = (galleryIndex + delta + galleryItems.length) % galleryItems.length; resetPhotoTransform(); renderGallery(); }
   function row(name, items, visible, continuing = false) {
     const section = $(`${name}-section`),
       grid = $(name === "continue-watching" ? name : `${name}-grid`);
@@ -437,9 +439,15 @@
       );
     const photos = media.filter(isPhoto);
     const photoHost = $("photos-albums"); photoHost.innerHTML = "";
+    if (photos.length) {
+      const libraries = [...new Map(photos.map(photo => [photo.library_id, photo.library_name || "Photos"])).entries()];
+      photoHost.innerHTML = `<div class="photo-management"><label>Library <select id="photo-library-select">${libraries.map(([id,name]) => `<option value="${esc(id)}">${esc(name)}</option>`).join("")}</select></label><input id="photo-folder-name" class="form-input" placeholder="New folder name"><button id="photo-create-folder" class="btn-info" type="button">Create folder</button><input id="photo-destination" class="form-input" placeholder="Destination folder (for selected photos)"><button id="photo-move-selected" class="btn-info" type="button">Move selected</button><span id="photo-manage-status" role="status"></span></div>`;
+      $("photo-create-folder").onclick = async () => { const libraryId=$("photo-library-select").value, name=$("photo-folder-name").value.trim(); if(!name)return; try { await requestJSON(`/api/admin/libraries/${encodeURIComponent(libraryId)}/create-directory`,{method:"POST",body:{name}}); $("photo-manage-status").textContent=`Created ${name}. Rescan the library to see the empty folder.`; $("photo-folder-name").value=""; } catch(error){$("photo-manage-status").textContent=error.message;} };
+      $("photo-move-selected").onclick = async () => { const selected=[...document.querySelectorAll(".photo-select:checked")].map(input=>media.find(photo=>photo.id===input.value)).filter(Boolean); if(!selected.length){$("photo-manage-status").textContent="Select photos to move.";return;} const libraryId=$("photo-library-select").value; if(selected.some(photo=>photo.library_id!==libraryId)){ $("photo-manage-status").textContent="Selected photos must belong to the chosen library.";return;} const directory=$("photo-destination").value.trim(); try { for(const photo of selected) await requestJSON(`/api/admin/media/${encodeURIComponent(photo.id)}/move`,{method:"POST",body:{directory}}); $("photo-manage-status").textContent=`Moved ${selected.length} photo${selected.length===1?"":"s"}.`; await load(); } catch(error){$("photo-manage-status").textContent=error.message;} };
+    }
     const albums = new Map();
     photos.forEach(item => { const key = `${item.library_name || "Photos"}/${String(item.relative_path || item.filename).split("/").slice(0,-1).join("/")}`; if (!albums.has(key)) albums.set(key, []); albums.get(key).push(item); });
-    [...albums].forEach(([name, items]) => { const group = document.createElement("section"); group.className = "photo-album"; group.innerHTML = `<header><h3>${esc(name.split("/").filter(Boolean).pop() || "Library root")}</h3><button type="button" class="btn-info">Open gallery (${items.length})</button></header><div class="photo-grid"></div>`; group.querySelector("button").onclick = () => openGallery(items, items[0].id); const grid = group.querySelector(".photo-grid"); items.forEach(item => grid.appendChild(createCard(item))); photoHost.appendChild(group); });
+    [...albums].forEach(([name, items]) => { const group = document.createElement("section"); group.className = "photo-album"; group.innerHTML = `<header><h3>${esc(name.split("/").filter(Boolean).pop() || "Library root")}</h3><button type="button" class="btn-info">Open folder & subfolders (${items.length})</button></header><div class="photo-grid"></div>`; group.querySelector("button").onclick = () => { const first = items[0], folder = String(first.relative_path || first.filename).split("/").slice(0,-1).join("/"); const recursive = photos.filter(photo => photo.library_id === first.library_id && (folder ? String(photo.relative_path || photo.filename).startsWith(folder + "/") : true)).sort((a,b) => String(a.relative_path || a.filename).localeCompare(String(b.relative_path || b.filename))); openGallery(recursive, first.id); }; const grid = group.querySelector(".photo-grid"); items.forEach(item => { const card=createCard(item); const check=document.createElement("input"); check.type="checkbox"; check.className="photo-select"; check.value=item.id; check.setAttribute("aria-label",`Select ${item.filename} to move`); card.querySelector(".card-thumbnail").appendChild(check); grid.appendChild(card); }); photoHost.appendChild(group); });
     $("photos-section").classList.toggle("hidden", !photos.length || (filter !== "all" && filter !== "photo"));
     row(
       "history",
@@ -741,11 +749,18 @@
     });
     $("tab-settings-button").onclick = () => $("tab-settings-modal").classList.remove("hidden"); $("tab-settings-close").onclick = () => $("tab-settings-modal").classList.add("hidden");
     $("tab-settings-modal").addEventListener("click", event => { if (event.target === $("tab-settings-modal")) $("tab-settings-modal").classList.add("hidden"); });
-    $("gallery-prev").onclick = () => moveGallery(-1); $("gallery-next").onclick = () => moveGallery(1); $("gallery-close").onclick = () => $("photo-gallery").classList.add("hidden");
-    $("gallery-fit").onclick = () => { galleryZoomed = false; renderGallery(); }; $("gallery-zoom").onclick = () => { galleryZoomed = !galleryZoomed; renderGallery(); };
+    $("gallery-prev").onclick = () => moveGallery(-1); $("gallery-next").onclick = () => moveGallery(1); $("gallery-close").onclick = closeGallery;
+    $("gallery-fit").onclick = () => { resetPhotoTransform(); renderGallery(); }; $("gallery-zoom").onclick = () => { galleryScale = galleryScale > 1 ? 1 : 2; renderGallery(); };
+    $("gallery-autoplay").onclick = () => { if (galleryTimer) { clearInterval(galleryTimer); galleryTimer = null; $("gallery-autoplay").textContent = "Play slideshow"; } else { $("gallery-autoplay").textContent = "Pause slideshow"; galleryTimer = setInterval(() => moveGallery(1), 3500); } };
     $("gallery-fullscreen").onclick = async () => { try { if (!document.fullscreenElement) await $("photo-gallery").requestFullscreen(); else await document.exitFullscreen(); } catch (_) {} };
-    $("photo-gallery").addEventListener("wheel", event => { if (event.deltaY) { event.preventDefault(); galleryZoomed = event.deltaY < 0; renderGallery(); } }, {passive:false});
-    document.addEventListener("keydown", event => { if ($("photo-gallery").classList.contains("hidden")) return; if (event.key === "Escape") $("photo-gallery").classList.add("hidden"); else if (["ArrowRight", " "].includes(event.key)) { event.preventDefault(); moveGallery(1); } else if (event.key === "ArrowLeft") moveGallery(-1); else if (event.key === "+" || event.key === "=") { galleryZoomed = true; renderGallery(); } else if (event.key === "-") { galleryZoomed = false; renderGallery(); } });
+    $("gallery-image").addEventListener("click", () => { galleryScale = galleryScale > 1 ? 1 : 2; renderGallery(); });
+    $("photo-gallery").addEventListener("wheel", event => { if (event.deltaY) { event.preventDefault(); galleryScale = Math.max(1, Math.min(5, galleryScale + (event.deltaY < 0 ? .2 : -.2))); renderGallery(); } }, {passive:false});
+    const pointers = new Map(); let dragPoint = null, pinchDistance = 0;
+    const photoImage = $("gallery-image");
+    photoImage.addEventListener("pointerdown", event => { photoImage.setPointerCapture(event.pointerId); pointers.set(event.pointerId, {x:event.clientX,y:event.clientY}); if (pointers.size === 1) dragPoint = {x:event.clientX,y:event.clientY,baseX:galleryX,baseY:galleryY}; else if (pointers.size === 2) { const pts=[...pointers.values()]; pinchDistance=Math.hypot(pts[0].x-pts[1].x,pts[0].y-pts[1].y); } });
+    photoImage.addEventListener("pointermove", event => { if (!pointers.has(event.pointerId)) return; pointers.set(event.pointerId,{x:event.clientX,y:event.clientY}); if (pointers.size === 2) { const pts=[...pointers.values()], distance=Math.hypot(pts[0].x-pts[1].x,pts[0].y-pts[1].y); if (pinchDistance) galleryScale=Math.max(1,Math.min(5,galleryScale*distance/pinchDistance)); pinchDistance=distance; renderGallery(); } else if (galleryScale>1 && dragPoint) { galleryX=dragPoint.baseX+event.clientX-dragPoint.x; galleryY=dragPoint.baseY+event.clientY-dragPoint.y; renderGallery(); } });
+    const releasePointer = event => { pointers.delete(event.pointerId); if (!pointers.size) dragPoint=null; pinchDistance=0; }; photoImage.addEventListener("pointerup",releasePointer); photoImage.addEventListener("pointercancel",releasePointer);
+    document.addEventListener("keydown", event => { if ($("photo-gallery").classList.contains("hidden")) return; if (event.key === "Escape") closeGallery(); else if (["ArrowRight", " "].includes(event.key)) { event.preventDefault(); moveGallery(1); } else if (event.key === "ArrowLeft") moveGallery(-1); else if (event.key === "+" || event.key === "=") { galleryScale=Math.min(5,galleryScale+.5); renderGallery(); } else if (event.key === "-") { galleryScale=Math.max(1,galleryScale-.5); renderGallery(); } });
     showNetworkLink();
     filter = String(window.location.hash || "").slice(1);
     if (!names[filter]) filter = "all";

@@ -6,7 +6,7 @@ import json
 import math
 import mimetypes
 import os
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 import re
 import secrets
 import socket
@@ -1012,6 +1012,60 @@ def api_admin_media_rename(media_id):
         return jsonify(error=str(error)), 409
     except (ValueError, FileNotFoundError, OSError) as error:
         return jsonify(error=str(error) or 'The file could not be renamed.'), 400
+
+
+@app.post('/api/admin/media/<media_id>/move')
+def api_admin_media_move(media_id):
+    _require_admin()
+    item = find_item(media_id)
+    catalog_path, library, old_relative = _item_library_and_relative(item)
+    if not library['writable']:
+        return jsonify(error='This library is read-only.'), 403
+    body = request.get_json(silent=True) or {}
+    folder = str(body.get('directory') or '').strip().strip('/')
+    try:
+        destination_dir = media_file_service.resolve_in_library(library, folder, must_exist=False) if folder else library['root']
+        os.makedirs(destination_dir, exist_ok=True)
+        new_relative = (PurePosixPath(folder) / Path(old_relative).name).as_posix() if folder else Path(old_relative).name
+        destination = media_file_service.resolve_in_library(library, new_relative, must_exist=False)
+        if os.path.exists(destination):
+            raise FileExistsError('A file with that name already exists in the destination folder.')
+        os.rename(media_file_service.resolve_in_library(library, old_relative), destination)
+        if library['managed']:
+            new_file = os.path.relpath(destination, BASE_DIR).replace('\\', '/')
+            new_id = scan_media.generate_id(new_file)
+            _rewrite_managed_catalog(media_id, {media_id: {'id': new_id, 'file': new_file, 'filename': os.path.basename(new_file)}})
+            return jsonify(find_item(new_id))
+        catalog_store.rename_catalog_item(catalog_path, media_id, library['id'], old_relative, new_relative)
+        return jsonify(find_item(media_id))
+    except FileExistsError as error:
+        return jsonify(error=str(error)), 409
+    except (ValueError, FileNotFoundError, OSError) as error:
+        return jsonify(error=str(error) or 'The photo could not be moved.'), 400
+
+
+@app.post('/api/admin/libraries/<library_id>/create-directory')
+def api_admin_library_create_directory(library_id):
+    _require_admin()
+    library = catalog_store.get_library(_catalog_path(), library_id)
+    if not library:
+        return jsonify(error='Library was not found.'), 404
+    if not library['writable']:
+        return jsonify(error='This library is read-only.'), 403
+    body = request.get_json(silent=True) or {}
+    parent = str(body.get('parent') or '').strip().strip('/')
+    name = str(body.get('name') or '').strip()
+    if not name or name in {'.', '..'} or '/' in name or '\\' in name:
+        return jsonify(error='Enter a folder name without path separators.'), 400
+    relative = (PurePosixPath(parent) / name).as_posix() if parent else name
+    try:
+        target = media_file_service.resolve_in_library(library, relative, must_exist=False)
+        os.mkdir(target)
+        return jsonify(success=True, path=relative), 201
+    except FileExistsError:
+        return jsonify(error='That folder already exists.'), 409
+    except (ValueError, OSError) as error:
+        return jsonify(error=str(error)), 400
 
 
 @app.post('/api/admin/libraries/<library_id>/rename-directory')
