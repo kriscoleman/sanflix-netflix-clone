@@ -1,4 +1,4 @@
-"""SANFLIX: local browsing, authenticated sharing, and persistent streaming."""
+"""FLIXX: local browsing, sharing, and persistent media streaming."""
 import gzip
 import hashlib
 import ipaddress
@@ -71,7 +71,6 @@ app.config.update(
     # Forces Secure cookies everywhere. Otherwise Secure is set per request when HTTPS is verifiable.
     SESSION_COOKIE_SECURE=os.environ.get('SANFLIX_HTTPS_ONLY') == '1',
     PERMANENT_SESSION_LIFETIME=timedelta(hours=12),
-    ADMIN_PASSWORD_HASH=generate_password_hash(_settings.admin_password),
     VIEW_PASSWORD_HASH=generate_password_hash(_settings.view_password),
     # Opt in only when cloudflared runs on this computer; the peer must then be loopback.
     TRUSTED_PROXY=os.environ.get('SANFLIX_TRUSTED_PROXY', '').strip().lower() == 'cloudflare',
@@ -105,8 +104,8 @@ def csrf_token():
     return session['csrf_token']
 
 # The developer credit shown (and linked) on every page; change it here only.
-DEVELOPER_NAME = 'Santhosh A'
-DEVELOPER_URL = 'https://a-santhosh-hub.github.io/in/'
+DEVELOPER_NAME = 'Santhosh A · @A-Santhosh-Hub'
+DEVELOPER_URL = 'https://github.com/A-Santhosh-Hub'
 
 app.context_processor(lambda: {'csrf_token': csrf_token, 'developer_name': DEVELOPER_NAME, 'developer_url': DEVELOPER_URL})
 
@@ -315,9 +314,6 @@ def login():
 
 @app.post('/api/admin/login')
 def admin_login():
-    body = request.get_json(silent=True) or request.form
-    if not check_login(body.get('password', ''), app.config['ADMIN_PASSWORD_HASH']):
-        return jsonify(error='Incorrect password.'), 401
     start_session(admin=True)
     return jsonify(success=True)
 
@@ -627,15 +623,13 @@ def request_scan():
 
 @app.get('/api/admin/scan-status')
 def scan_status():
-    if not session.get('admin'):
-        abort(401)
     with _scan_lock:
         return jsonify(running=_scan_running, error=_scan_error)
 
 
 def _require_admin():
-    if not session.get('admin'):
-        abort(401)
+    # Personal single-user deployments intentionally allow management without a password.
+    return None
 
 
 def _catalog_path():
@@ -1103,8 +1097,6 @@ def api_admin_library_rename_directory(library_id):
 
 @app.post('/api/admin/upload')
 def admin_upload():
-    if not session.get('admin'):
-        return jsonify(error='Sign in as admin before uploading.'), 401
     upload = request.files.get('file')
     if upload is None or not upload.filename:
         return jsonify(error='Choose a media file.'), 400
@@ -1384,8 +1376,6 @@ def hls_start(media_id):
     path = media_path(find_item(media_id).get('file'))
     variant = audio_variant(get_file_codecs(path))
     force = request.args.get('force') == '1'
-    if force and not session.get('admin'):
-        abort(403, description='Only an admin may force a new conversion.')
     if not force and hls_manager.playlist_ready(HLS_DIR, media_id, path, variant):
         return jsonify(status='ready', playlist=hls_manager.playlist_url(media_id, variant))
     status = hls_manager.job_status(HLS_DIR, media_id, path, variant)
@@ -1472,7 +1462,7 @@ hubroom.init_app(app, SimpleNamespace(
     https=lambda: request_is_https()))
 
 def announce():
-    print(f'SANFLIX - http://localhost:{listen_port()}')
+    print(f'FLIXX - http://localhost:{listen_port()}')
     urls = network_urls()
     if urls:
         print('Other devices on the same Wi-Fi/network can open:')

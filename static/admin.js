@@ -9,10 +9,6 @@
     let previewedMetadata = false;
     let channelOrder = [];
     const loginLink = document.getElementById("admin-login-link");
-    const loginModal = document.getElementById("admin-login-modal");
-    const loginForm = document.getElementById("admin-login-form");
-    const loginStatus = document.getElementById("admin-login-status");
-    const password = document.getElementById("admin-password");
     const modal = document.getElementById("admin-modal");
     const form = document.getElementById("admin-upload-form");
     const uploadStatus = document.getElementById("upload-status");
@@ -450,61 +446,25 @@
     });
     loginLink.addEventListener("click", (event) => {
       event.preventDefault();
-      password.value = "";
-      loginStatus.textContent = "";
-      loginModal.classList.remove("hidden");
-      password.focus();
+      modal.classList.remove("hidden");
+      showManagerTab("upload");
+      form.reset();
+      updateShowField();
+      uploadStatus.textContent = "";
+      progress.classList.add("hidden");
+      document.getElementById("admin-close").focus();
+      loadManager();
     });
     const close = (panel) => {
       panel.classList.add("hidden");
       loginLink.focus();
     };
     document
-      .getElementById("admin-login-close")
-      .addEventListener("click", () => close(loginModal));
-    document
       .getElementById("admin-close")
       .addEventListener("click", () => close(modal));
-    [loginModal, modal].forEach((panel) =>
-      panel.addEventListener("click", (e) => {
-        if (e.target === panel) close(panel);
-      }),
-    );
+    modal.addEventListener("click", (e) => { if (e.target === modal) close(modal); });
     document.addEventListener("keydown", (e) => {
-      if (
-        e.key === "Escape" &&
-        (!loginModal.classList.contains("hidden") ||
-          !modal.classList.contains("hidden"))
-      ) {
-        close(loginModal);
-        close(modal);
-      }
-    });
-    loginForm.addEventListener("submit", async (event) => {
-      event.preventDefault();
-      const button = document.getElementById("admin-login-btn");
-      button.disabled = true;
-      loginStatus.textContent = "";
-      try {
-        await requestJSON("/api/admin/login", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ password: password.value }),
-        });
-        password.value = "";
-        loginModal.classList.add("hidden");
-        modal.classList.remove("hidden");
-        document.getElementById("admin-close").focus();
-        form.reset();
-        updateShowField();
-        uploadStatus.textContent = "";
-        progress.classList.add("hidden");
-        await loadManager();
-      } catch (error) {
-        loginStatus.textContent = error.message;
-      } finally {
-        button.disabled = false;
-      }
+      if (e.key === "Escape" && !modal.classList.contains("hidden")) close(modal);
     });
 
     async function waitForCatalog(id) {

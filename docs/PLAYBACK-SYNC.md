@@ -59,7 +59,7 @@ because the movie is unusually long.
 4. For a demanding movie, use the player's **HLS** button to prepare it once. If a
    background conversion is already running, the panel shows its progress.
 
-If no fixed admin password is configured, a server restart generates a new password
+If no fixed viewer password is configured in development, a server restart generates a new password
 and prints it in that terminal, as before. Original media was not modified by this fix.
 
 ## Verification

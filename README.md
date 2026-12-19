@@ -1,6 +1,6 @@
 <div align="center">
 
-# 🎬 SANFLIX — Self-Hosted Personal Media Streaming Server & Netflix-Style Player
+# 🎬 FLIXX — Self-Hosted Personal Media Streaming Server & Netflix-Style Player
 
 ### *Your Library. Your Cinema.*
 
@@ -24,7 +24,7 @@ A lightweight, self-hosted streaming platform with a cinematic glassmorphism int
 
 > *"I am a huge movie lover. Over the years, I curated a large personal collection of movies, TV series, concert recordings, and tutorial videos on my hard drives. But when I wanted to watch them seamlessly across my devices or share a movie night with friends, I hit a wall."*
 >
-> — **Santhosh A** ([Portfolio](https://a-santhosh-hub.github.io/in/) | [SanStudio](https://sanstudio-hub.github.io/in/))
+> — **Santhosh A (@A-Santhosh-Hub)** ([Portfolio](https://a-santhosh-hub.github.io/in/) | [SanStudio](https://sanstudio-hub.github.io/in/))
 
 ### The Problem with Existing Solutions
 When searching GitHub and the web for a self-hosted media player:
@@ -32,8 +32,8 @@ When searching GitHub and the web for a self-hosted media player:
 2. **Traditional Media Servers (Plex, Jellyfin, Emby) are heavy**: They require heavy background services, complicated Docker setups, high memory usage, and proprietary account sign-ins.
 3. **No simple way to stream locally & securely tunnel to friends**: I wanted an app where you simply drop your video files into a folder, run **one command**, and instantly get a responsive, beautiful streaming interface on your laptop, phone, TV, or over Cloudflare Tunnels for friends.
 
-### The Solution: SANFLIX
-**SANFLIX** bridges the gap:
+### The Solution: FLIXX
+**FLIXX** bridges the gap:
 - **Zero Config**: Drop video files in `media/` and run `npm run dev`. Everything (Python venv, packages, secrets, scanner) runs automatically.
 - **Cinematic Glass Interface**: A modern frosted-glass design (inspired by modern OS glass aesthetics and Netflix's intuitive UX).
 - **Real Streaming Engine**: Uses **FFmpeg** and **HLS (HTTP Live Streaming)** for smooth, adaptive playback of 4K, 1080p, MKV, MP4, and multi-track audio.
@@ -41,9 +41,9 @@ When searching GitHub and the web for a self-hosted media player:
 
 ---
 
-## ⚡ Comparison: Why SANFLIX?
+## ⚡ Comparison: Why FLIXX?
 
-| Feature | Standard GitHub "Netflix Clones" | Heavy Media Servers (Plex/Jellyfin) | 🚀 SANFLIX |
+| Feature | Standard GitHub "Netflix Clones" | Heavy Media Servers (Plex/Jellyfin) | 🚀 FLIXX |
 | :--- | :---: | :---: | :---: |
 | **Real Local Video Streaming** | ❌ (Static dummy UI) | ✅ | ✅ **Yes (MP4, MKV, WebM, HLS)** |
 | **Setup Complexity** | Low | High (Docker, DB, config) | 🟢 **1 Command (`npm run dev`)** |
@@ -90,9 +90,9 @@ When searching GitHub and the web for a self-hosted media player:
 - **Localhost Bypass**: Instant access from the host machine without tedious login prompts.
 
 ---
-# 🎬 SANFLIX — Self-Hosted Personal Media Streaming Server & Netflix-Style Player
+# 🎬 FLIXX — Self-Hosted Personal Media Streaming Server & Netflix-Style Player
 
-**SANFLIX** is an open-source, lightweight self-hosted media streaming server framework created by **A-Santhosh-Hub**. Designed with a cinematic glassmorphism UI, it features real HLS video streaming, multi-track audio selection, and WebRTC peer-to-peer sharing capabilities.
+**FLIXX** is an open-source, lightweight self-hosted media streaming server framework created by **Santhosh A (@A-Santhosh-Hub)**. Designed with a cinematic glassmorphism UI, it features real HLS video streaming, multi-track audio selection, and WebRTC peer-to-peer sharing capabilities.
 
 
 ---
@@ -150,11 +150,11 @@ After adding files, run:
 ```bash
 python scan_media.py
 ```
-*(Or use the **Manage Library** button in the SANFLIX web UI to upload files directly from your browser).*
+*(Or use the **Manage Library** button in the FLIXX web UI to upload files directly from your browser).*
 
 ## External media libraries
 
-SANFLIX can index mounted directories without copying or modifying their media. Open **Manage library → Libraries**, add the path as SANFLIX sees it, choose a content type, and scan. Libraries are read-only by default. Docker bind mount examples, scan settings, metadata portability, and database migration details are in [Media management](docs/MEDIA-MANAGEMENT.md).
+FLIXX can index mounted directories without copying or modifying their media. Open **Manage library → Libraries**, add the path as FLIXX sees it, choose a content type, and scan. Libraries are read-only by default. Docker bind mount examples, scan settings, metadata portability, and database migration details are in [Media management](docs/MEDIA-MANAGEMENT.md).
 
 The repository includes a Dockerfile and `docker-compose.yml`. The example mounts `/mnt/media/movies`, `/mnt/media/tv`, and `/mnt/media/collections` inside the container as read-only libraries.
 
@@ -167,7 +167,7 @@ Run:
 ```bash
 npm start
 ```
-SANFLIX will bind to `0.0.0.0:5000`. Other computers, tablets, or phones on the same Wi-Fi can open:
+FLIXX will bind to `0.0.0.0:5000`. Other computers, tablets, or phones on the same Wi-Fi can open:
 `http://<YOUR-COMPUTER-LOCAL-IP>:5000` (e.g. `http://192.168.1.15:5000`) and sign in using the **Viewer Password** found in `sanflix.env`.
 
 ### Option 2: Share Anywhere via Free Cloudflare Tunnel
@@ -206,9 +206,9 @@ sanflix/
 
 ## ⚖️ Legal Disclaimer & Copyright
 
-- **No Media Bundled**: SANFLIX is an open-source software player engine. It **does not contain or distribute any copyrighted movies, audio, or video files**.
+- **No Media Bundled**: FLIXX is an open-source software player engine. It **does not contain or distribute any copyrighted movies, audio, or video files**.
 - **User Responsibility**: Users stream their own personally owned media collections.
-- **Fair Use & Independence**: SANFLIX is an independent open-source project created by **Santhosh A** and **SanStudio**. It is **not** affiliated with, endorsed by, or associated with Netflix, Inc., Google LLC, or YouTube. "Netflix" is referenced solely for interface style description under fair descriptive use.
+- **Fair Use & Independence**: FLIXX is an independent open-source project created by **Santhosh A (@A-Santhosh-Hub)** and **SanStudio**. It is **not** affiliated with, endorsed by, or associated with Netflix, Inc., Google LLC, or YouTube. "Netflix" is referenced solely for interface style description under fair descriptive use.
 - **Safe to Host on GitHub**: Because this repository contains only original open-source source code and no pirated content, hosting this project on GitHub is 100% compliant with GitHub's Terms of Service and DMCA policies.
 
 ---
@@ -217,7 +217,7 @@ sanflix/
 
 Designed and crafted with ❤️ by:
 
-- **Santhosh A** — [Portfolio Website](https://a-santhosh-hub.github.io/in/) • [GitHub Profile](https://github.com/a-santhosh-hub)
+- **Santhosh A (@A-Santhosh-Hub)** — [Portfolio Website](https://a-santhosh-hub.github.io/in/) • [GitHub Profile](https://github.com/A-Santhosh-Hub)
 - **SanStudio** — [Official Hub](https://sanstudio-hub.github.io/in/)
 
 If you like this project, please consider giving it a ⭐ on GitHub!

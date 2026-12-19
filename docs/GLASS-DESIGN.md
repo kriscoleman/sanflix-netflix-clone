@@ -1,4 +1,4 @@
-# SANFLIX glass interface
+# FLIXX glass interface
 
 ## Intent
 
@@ -36,7 +36,7 @@ rather than treating the older ColorOS 7 as a current release.
 
 ## Material rules
 
-- Base: near-black graphite, cool blue/lilac ambient light, SANFLIX red for identity.
+- Base: near-black graphite, cool blue/lilac ambient light, FLIXX red for identity.
 - Frosted surfaces: dark tinted fill plus a fine light border, inset edge and soft shadow.
 - Blur only the navigation, featured information, dialogs and player controls. Cards
   use inexpensive translucent fills; avoid an expensive blur layer on every thumbnail.

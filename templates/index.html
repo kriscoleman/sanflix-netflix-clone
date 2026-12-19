@@ -8,7 +8,7 @@
       content="width=device-width, initial-scale=1, viewport-fit=cover"
     />
     <meta name="theme-color" content="#0c0e14" />
-    <title>SANFLIX — Your next great watch</title>
+    <title>FLIXX — Your next great watch</title>
     <meta
       name="description"
       content="Your movies, shows and music. All in one place."
@@ -20,8 +20,8 @@
   <body class="glass-ui">
     <a class="skip-link" href="#content">Skip to library</a>
     <header class="navbar" id="navbar">
-      <a href="/" class="logo" aria-label="SANFLIX home"
-        >SAN<span>FLIX</span></a
+      <a href="/" class="logo" aria-label="FLIXX home"
+        >FLI<span>XX</span></a
       >
       <nav class="nav-links" aria-label="Main navigation">
         <a href="#all" class="nav-link active" data-filter="all">Home</a
@@ -38,6 +38,7 @@
         ><a href="/hub" class="nav-link configurable-tab" data-tab-key="hub-page">Hub</a>
       </nav>
       <div class="nav-right">
+        <button class="nav-link manage-nav-button" id="admin-login-link" type="button">Manage</button>
         <button class="nav-link tab-settings-button" id="tab-settings-button" type="button" aria-label="Configure tabs" title="Configure tabs">⚙</button>
         <div class="search-container" id="search-container">
           <button
@@ -224,12 +225,11 @@
       <button class="gallery-prev" id="gallery-prev" aria-label="Previous photo">‹</button><img id="gallery-image" alt=""><button class="gallery-next" id="gallery-next" aria-label="Next photo">›</button>
     </div>
     <footer class="footer">
-      <a class="logo" href="/">SAN<span>FLIX</span></a>
+      <a class="logo" href="/">FLI<span>XX</span></a>
       <p>Your library. Your cinema.</p>
       <p class="network-link hidden" id="network-link"></p>
       <div>
-        Made by <strong>{% include '_credit.html' %}</strong> ·
-        <a href="#" id="admin-login-link">Manage library</a> ·
+        <strong>{% include '_credit.html' %}</strong> ·
         <a href="#" id="shares-link">Shared links</a>
       </div>
     </footer>
@@ -328,45 +328,6 @@
     </div>
     <div
       class="modal-overlay hidden"
-      id="admin-login-modal"
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="admin-login-title"
-    >
-      <div class="modal-content admin-dialog">
-        <button
-          class="modal-close"
-          id="admin-login-close"
-          aria-label="Close admin sign in"
-        >
-          &times;
-        </button>
-        <p class="eyebrow">YOUR COLLECTION, YOUR WAY</p>
-        <h2 id="admin-login-title">Manage your library</h2>
-        <p class="form-description">
-          Sign in with the admin password to add new movies, shows and music.
-        </p>
-        <form id="admin-login-form" class="admin-form">
-          <div>
-            <label for="admin-password">Admin password</label
-            ><input
-              type="password"
-              id="admin-password"
-              name="password"
-              class="form-input"
-              autocomplete="current-password"
-              required
-            />
-          </div>
-          <div id="admin-login-status" class="form-status" role="status"></div>
-          <button type="submit" id="admin-login-btn" class="btn-play">
-            Continue
-          </button>
-        </form>
-      </div>
-    </div>
-    <div
-      class="modal-overlay hidden"
       id="admin-modal"
       role="dialog"
       aria-modal="true"
@@ -436,7 +397,7 @@
           <p class="muted">Add directories already mounted on this server. Scanning indexes files in place.</p>
           <form id="library-form" class="admin-form manager-form">
             <div><label for="library-name">Library name</label><input class="form-input" id="library-name" maxlength="100" required placeholder="Movies on NAS" /></div>
-            <div><label for="library-path">Mounted path on server</label><input class="form-input" id="library-path" required placeholder="/media/movies" /><small>Use the path as it appears inside the SANFLIX container or host process.</small></div>
+            <div><label for="library-path">Mounted path on server</label><input class="form-input" id="library-path" required placeholder="/media/movies" /><small>Use the path as it appears inside the FLIXX container or host process.</small></div>
             <div><label for="library-type">Content type</label><select id="library-type"><option value="mixed">Mixed media</option><option value="movies">Movies</option><option value="series">TV shows</option><option value="videos">General videos</option><option value="music">Music</option><option value="photos">Photos</option><option value="hub">Hub collection</option></select></div>
             <label class="manager-check"><input type="checkbox" id="library-writable" /> Allow explicit file and metadata changes</label>
             <label class="manager-check"><input type="checkbox" id="library-symlinks" /> Allow following symlinks outside this library</label>

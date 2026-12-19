@@ -19,7 +19,7 @@ from media_utils import atomic_json
 
 ROOT = Path(__file__).resolve().parents[1]
 REMOTE = {'REMOTE_ADDR': '203.0.113.20'}
-GOOD = {'SANFLIX_ADMIN_PASSWORD': 'admin-test-pass-0123', 'SANFLIX_VIEW_PASSWORD': 'viewer-test-pass-0123',
+GOOD = {'SANFLIX_VIEW_PASSWORD': 'viewer-test-pass-0123',
         'SANFLIX_SECRET_KEY': 'k' * 40}
 
 
@@ -34,16 +34,12 @@ class ConfigTests(unittest.TestCase):
             for value in GOOD.values():
                 self.assertNotIn(value, message)
 
-    def test_viewing_password_never_falls_back_to_admin_password(self):
+    def test_viewing_password_is_required(self):
         with self.assertRaises(security_config.ConfigError) as caught:
             security_config.load({k: v for k, v in GOOD.items() if k != 'SANFLIX_VIEW_PASSWORD'})
         self.assertIn('SANFLIX_VIEW_PASSWORD is not set', str(caught.exception))
 
-    def test_passwords_must_differ_and_be_long_enough(self):
-        same = dict(GOOD, SANFLIX_VIEW_PASSWORD=GOOD['SANFLIX_ADMIN_PASSWORD'])
-        with self.assertRaises(security_config.ConfigError) as caught:
-            security_config.load(same)
-        self.assertIn('must be different', str(caught.exception))
+    def test_viewer_password_and_secret_must_be_long_enough(self):
         for name, value in (('SANFLIX_VIEW_PASSWORD', 'short'), ('SANFLIX_SECRET_KEY', 'short')):
             with self.subTest(name=name), self.assertRaises(security_config.ConfigError):
                 security_config.load(dict(GOOD, **{name: value}))
@@ -57,7 +53,6 @@ class ConfigTests(unittest.TestCase):
     def test_development_generates_distinct_per_run_secrets(self):
         first, second = security_config.load({'SANFLIX_DEV': '1'}), security_config.load({'SANFLIX_DEV': '1'})
         self.assertTrue(first.development)
-        self.assertNotEqual(first.admin_password, first.view_password)
         self.assertNotEqual(first.secret_key, second.secret_key)
 
     def test_env_file_fills_gaps_but_real_environment_wins(self):
@@ -124,13 +119,13 @@ class AppSecurityTests(unittest.TestCase):
         return client.post('/api/admin/login', json={'password': password},
                            headers={'X-CSRF-Token': self.token(client)}, environ_overrides=REMOTE)
 
-    def test_viewer_password_cannot_authorize_admin_operations(self):
+    def test_management_has_no_admin_password_gate(self):
         self.assertEqual(self.viewer_login().status_code, 302)
         self.assertEqual(self.client.get('/api/media', environ_overrides=REMOTE).status_code, 200)
-        self.assertEqual(self.admin_login(password='viewer-test-pass-0123').status_code, 401)
+        self.assertEqual(self.admin_login(password='anything').status_code, 200)
         headers = {'X-CSRF-Token': self.token()}
-        self.assertEqual(self.client.post('/api/admin/upload', headers=headers, environ_overrides=REMOTE).status_code, 401)
-        self.assertEqual(self.client.get('/api/admin/scan-status', environ_overrides=REMOTE).status_code, 401)
+        self.assertEqual(self.client.post('/api/admin/upload', headers=headers, environ_overrides=REMOTE).status_code, 400)
+        self.assertEqual(self.client.get('/api/admin/scan-status', environ_overrides=REMOTE).status_code, 200)
 
     def test_admin_password_is_not_a_viewing_password(self):
         self.assertEqual(self.viewer_login(password='admin-test-pass-0123').status_code, 401)
