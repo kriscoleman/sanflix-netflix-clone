@@ -1,0 +1,71 @@
+---
+import Icon from "./Icon.astro";
+---
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+<div class="modal-overlay hidden" id="tab-settings-modal" role="dialog" aria-modal="true" aria-labelledby="tab-settings-title">
+  <div class="modal-content admin-dialog">
+    <button id="tab-settings-close" class="modal-close" type="button" aria-label="Close tab settings"><Icon name="x-mark" /></button>
+    <h2 id="tab-settings-title">Configure tabs</h2>
+    <p class="form-description">Choose which sections appear in navigation and what they’re called.</p>
+    <div id="tab-settings-options"></div>
+  </div>
+</div>
+<div class="modal-overlay hidden" id="detail-modal" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+  <article class="modal-content title-dialog">
+    <button class="modal-close" id="modal-close" type="button" aria-label="Close title details"><Icon name="x-mark" /></button>
+    <div class="modal-backdrop" id="modal-backdrop"></div>
+    <div class="modal-body" id="modal-body">
+      <img class="modal-poster hidden" id="modal-poster" alt="" />
+      <p class="eyebrow" id="modal-category"></p>
+      <h2 id="modal-title" class="modal-title"></h2>
+      <div id="modal-meta" class="modal-meta"></div>
+      <div class="modal-actions">
+        <button class="btn-play" id="modal-play" type="button"><Icon name="play-solid" /> Play</button>
+        <button class="btn-info" id="modal-fav" type="button" aria-pressed="false"><Icon name="plus" /> My List</button>
+        <button class="btn-icon" id="modal-add-to" type="button" aria-label="Add to a channel" title="Add to a channel"><Icon name="rectangle-stack" /></button>
+        <button class="btn-icon" id="modal-download" type="button" aria-label="Download original file" title="Download original file"><Icon name="arrow-down-tray" /></button>
+        <button class="btn-icon" id="modal-share" type="button" aria-label="Share a private link" title="Share a private link"><Icon name="share" /></button>
+      </div>
+      <p id="modal-description" class="modal-description"></p>
+      <dl id="modal-facts" class="modal-facts" aria-label="Title metadata"></dl>
+      <div id="modal-tags" class="modal-tags" aria-label="Tags and channels"></div>
+      <section class="modal-episodes hidden" id="modal-episodes" aria-labelledby="episodes-title">
+        <header class="episode-heading"><h3 id="episodes-title">Episodes</h3>
+          <label><span class="sr-only">Select season</span><select id="season-select"></select></label>
+        </header>
+        <div class="episode-list" id="episode-list"></div>
+      </section>
+      <details class="file-details" id="modal-technical-details">
+        <summary>File details and labels</summary>
+        <dl id="modal-technical" class="modal-facts"></dl>
+        <form id="browse-rename-form" class="label-entry">
+          <label class="sr-only" for="browse-filename">Filename</label>
+          <input id="browse-filename" required />
+          <button class="btn-info" type="submit">Rename file</button>
+        </form>
+        <div class="inline-labels">
+          <div class="label-chip-row" id="browse-tag-row"><div id="browse-tag-assigned" class="label-chip-row"></div><button id="browse-tag-reveal" class="label-reveal" type="button" aria-label="Add label"><Icon name="plus" /></button></div>
+          <div class="label-entry hidden" id="browse-tag-entry"><input id="browse-tag-input" class="form-input" aria-label="Search or create a label" placeholder="Search or create a label" autocomplete="off" /><button id="browse-tag-add" class="btn-info" type="button">Add</button><div id="browse-tag-suggestions" class="label-suggestions hidden"></div></div>
+          <div id="browse-manage-status" class="form-status" role="status"></div>
+        </div>
+      </details>
+    </div>
+  </article>
+</div>
+<div id="photo-gallery" class="photo-gallery hidden" role="dialog" aria-modal="true" aria-label="Photo gallery" tabindex="-1">
+  <header>
+    <div><strong id="gallery-caption"></strong> <span id="gallery-count"></span></div>
+    <div class="gallery-tools">
+      <button id="gallery-fit" type="button">Fit</button>
+      <button id="gallery-actual" type="button">Actual size</button>
+      <button id="gallery-zoom-out" class="icon-button" type="button" aria-label="Zoom out"><Icon name="minus" /></button>
+      <button id="gallery-zoom-in" class="icon-button" type="button" aria-label="Zoom in"><Icon name="plus" /></button>
+      <button id="gallery-autoplay" type="button">Play slideshow</button>
+      <button id="gallery-fullscreen" class="icon-button" type="button" aria-label="Full screen"><Icon name="arrows-pointing-out" /></button>
+      <button id="gallery-close" class="icon-button" type="button" aria-label="Close gallery"><Icon name="x-mark" /></button>
+    </div>
+  </header>
+  <img id="gallery-image" alt="" />
+  <button class="gallery-prev icon-button" id="gallery-prev" type="button" aria-label="Previous photo"><Icon name="chevron-left" /></button>
+  <button class="gallery-next icon-button" id="gallery-next" type="button" aria-label="Next photo"><Icon name="chevron-right" /></button>
+</div>

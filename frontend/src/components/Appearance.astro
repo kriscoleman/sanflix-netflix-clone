@@ -1,0 +1,8 @@
+---
+import Icon from "./Icon.astro";
+const { iconOnly = false } = Astro.props;
+---
+<button type="button" class:list={[iconOnly ? "icon-button" : "menu-item"]} data-transparency-toggle aria-label="Reduce transparency" aria-pressed="false">
+  <Icon name="square-2-stack" />
+  {!iconOnly && <span>Reduce transparency</span>}
+</button>

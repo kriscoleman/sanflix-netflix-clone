@@ -18,6 +18,21 @@
     const submit = document.getElementById("admin-submit-btn");
     const progress = document.getElementById("upload-progress-container");
     if (!loginLink) return;
+    const modern = document.body.classList.contains("modern-ui");
+    let catalogChanged = false;
+    let managerRequest = 0;
+
+    function catalogUpdated() {
+      if (!modern) return;
+      catalogChanged = true;
+      if (modal.classList.contains("hidden")) refreshCatalog();
+    }
+
+    function refreshCatalog() {
+      if (!catalogChanged) return;
+      catalogChanged = false;
+      window.dispatchEvent(new Event("sanflix:catalog-changed"));
+    }
 
     function updateShowField() {
       const required = category.value === "series";
@@ -27,13 +42,15 @@
     }
     category.addEventListener("change", updateShowField);
     updateShowField();
-    function api(url, options = {}) {
+    async function api(url, options = {}) {
       const headers = { ...(options.headers || {}), ...csrfHeaders() };
       if (options.body && typeof options.body !== "string") {
         headers["Content-Type"] = "application/json";
         options.body = JSON.stringify(options.body);
       }
-      return requestJSON(url, { ...options, headers });
+      const result = await requestJSON(url, { ...options, headers });
+      if (options.method && options.method !== "GET") catalogUpdated();
+      return result;
     }
     function status(id, message, error = false) {
       const element = document.getElementById(id);
@@ -124,15 +141,17 @@
       document.getElementById("media-item-tag-add").disabled = manager.tags.length === 0;
     }
     async function loadManager() {
+      const requestId = ++managerRequest;
       try {
         const [libraries, media, tags, categories, channels] = await Promise.all([
           api("/api/admin/libraries"), api("/api/media"), api("/api/admin/tags"),
           api("/api/admin/tag-categories"), api("/api/admin/channels"),
         ]);
+        if (requestId !== managerRequest) return;
         manager = { libraries, media, tags, categories, channels };
         renderLibraries(); renderTags(); renderInventory(); renderChannels();
       } catch (error) {
-        status("library-status", error.message, true);
+        if (requestId === managerRequest) status("library-status", error.message, true);
       }
     }
     function setEditorField(id, value) { document.getElementById(id).value = value ?? ""; }
@@ -198,6 +217,7 @@
     document.querySelectorAll("[data-manager-tab]").forEach((button) => button.addEventListener("click", () => showManagerTab(button.dataset.managerTab)));
     document.getElementById("library-form").addEventListener("submit", async (event) => {
       event.preventDefault();
+      const libraryForm = event.currentTarget;
       try {
         await api("/api/admin/libraries", { method: "POST", body: {
           name: document.getElementById("library-name").value,
@@ -206,7 +226,7 @@
           writable: document.getElementById("library-writable").checked,
           allow_symlinks: document.getElementById("library-symlinks").checked,
         } });
-        event.currentTarget.reset();
+        libraryForm.reset();
         status("library-status", "Library added. Scan it to index its media.");
         await loadManager();
       } catch (error) { status("library-status", error.message, true); }
@@ -220,9 +240,17 @@
           await api(`/api/admin/libraries/${id}/scan`, { method: "POST", body: {} });
           status("library-status", `Scanning ${library.name}…`);
           const poll = async () => {
-            const result = await api(`/api/admin/libraries/${id}/scans?limit=1`);
-            if (result.running) { await loadManager(); window.setTimeout(poll, 1800); }
-            else { await loadManager(); status("library-status", "Scan finished."); }
+            try {
+              const result = await api(`/api/admin/libraries/${id}/scans?limit=1`);
+              await loadManager();
+              if (result.running) window.setTimeout(poll, 1800);
+              else {
+                status("library-status", "Scan finished.");
+                catalogUpdated();
+              }
+            } catch (error) {
+              status("library-status", error.message, true);
+            }
           };
           window.setTimeout(poll, 800);
         } else if (button.dataset.libraryAction === "remove") {
@@ -359,7 +387,8 @@
     });
     document.getElementById("tag-form").addEventListener("submit", async (event) => {
       event.preventDefault();
-      try { await api("/api/admin/tags", { method: "POST", body: { name: document.getElementById("tag-name").value, category: document.getElementById("tag-category").value, color: document.getElementById("tag-color").value, description: document.getElementById("tag-description").value } }); event.currentTarget.reset(); document.getElementById("tag-color").value = "#8b7cff"; await loadManager(); status("tag-status", "Tag created."); }
+      const tagForm = event.currentTarget;
+      try { await api("/api/admin/tags", { method: "POST", body: { name: document.getElementById("tag-name").value, category: document.getElementById("tag-category").value, color: document.getElementById("tag-color").value, description: document.getElementById("tag-description").value } }); tagForm.reset(); document.getElementById("tag-color").value = "#8b7cff"; await loadManager(); status("tag-status", "Tag created."); }
       catch (error) { status("tag-status", error.message, true); }
     });
     document.getElementById("tag-add-category").addEventListener("click", async () => {
@@ -387,17 +416,19 @@
     });
     document.getElementById("channel-form").addEventListener("submit", async (event) => {
       event.preventDefault();
+      const channelForm = event.currentTarget;
       const channelId = document.getElementById("channel-id").value;
       try {
         const body = { name: document.getElementById("channel-name").value, description: document.getElementById("channel-description").value, artwork: document.getElementById("channel-artwork").value, visible: document.getElementById("channel-visible").checked };
         const channel = await api(channelId ? `/api/admin/channels/${channelId}` : "/api/admin/channels", { method: channelId ? "PATCH" : "POST", body });
         const itemIds = [...channelOrder];
         await api(`/api/admin/channels/${channel.id}/items`, { method: "PUT", body: { item_ids: itemIds } });
-        event.currentTarget.reset(); document.getElementById("channel-id").value = ""; document.getElementById("channel-visible").checked = true; channelOrder = []; await loadManager(); status("channel-status", "Channel saved.");
+        channelForm.reset(); document.getElementById("channel-id").value = ""; document.getElementById("channel-visible").checked = true; channelOrder = []; await loadManager(); status("channel-status", "Channel saved.");
       } catch (error) { status("channel-status", error.message, true); }
     });
     document.getElementById("channel-from-tags-form").addEventListener("submit", async (event) => {
       event.preventDefault();
+      const channelForm = event.currentTarget;
       const tagIds = [...document.getElementById("channel-tag-source").selectedOptions].map(option => option.value);
       const statusBox = document.getElementById("channel-from-tags-status");
       if (!tagIds.length) { statusBox.textContent = "Choose at least one label."; return; }
@@ -411,7 +442,7 @@
         if (!matches.length) { statusBox.textContent = "No titles match those labels yet."; return; }
         const channel = await api("/api/admin/channels", {method:"POST", body:{name:document.getElementById("channel-tag-name").value.trim(), description:`Created from ${tagIds.map(id => manager.tags.find(tag => tag.id === id)?.name).filter(Boolean).join(mode === "all" ? " + " : " or ")}`, visible:true}});
         await api(`/api/admin/channels/${channel.id}/items`, {method:"PUT", body:{item_ids:matches.map(item => item.id)}});
-        event.currentTarget.reset(); await loadManager(); statusBox.textContent = `Created “${channel.name}” with ${matches.length} titles.`;
+        channelForm.reset(); await loadManager(); statusBox.textContent = `Created “${channel.name}” with ${matches.length} titles.`;
       } catch (error) { statusBox.textContent = error.message; }
     });
     document.getElementById("channel-items").addEventListener("change", () => renderChannelOrder());
@@ -444,8 +475,10 @@
         document.getElementById("channel-form").scrollIntoView({ block: "nearest", behavior: "smooth" });
       } catch (error) { status("channel-status", error.message, true); }
     });
+    let managerOpener;
     loginLink.addEventListener("click", (event) => {
       event.preventDefault();
+      managerOpener = document.activeElement;
       modal.classList.remove("hidden");
       showManagerTab("upload");
       form.reset();
@@ -457,7 +490,10 @@
     });
     const close = (panel) => {
       panel.classList.add("hidden");
-      loginLink.focus();
+      refreshCatalog();
+      if (!modern) loginLink.focus();
+      else if (managerOpener?.getClientRects().length) managerOpener.focus();
+      else loginLink.closest("details")?.querySelector("summary")?.focus();
     };
     document
       .getElementById("admin-close")

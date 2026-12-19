@@ -10,7 +10,7 @@
  *   2. creates .venv               5. scans your media/ folder (skipped with a hint if FFmpeg is missing)
  *   3. installs requirements.txt   6. starts the server and opens the browser when it answers
  *
- * Options:  --lan  --no-open  --no-scan  --setup-only  --port <n>  --hls (also prepare HLS in the background)
+ * Options:  --lan  --no-open  --no-scan  --setup-only  --port <n>  --modern  --hls (also prepare HLS in the background)
  * Environment: PYTHON (path to a specific Python), SANFLIX_PORT, SANFLIX_HOST.
  */
 const { spawn, spawnSync } = require("node:child_process");
@@ -131,6 +131,7 @@ function openBrowser(url) {
   // ---------- 5. media scan ----------
   const toolPath = WINDOWS && process.env.LOCALAPPDATA ? path.join(process.env.LOCALAPPDATA, "ffmpegio", "ffmpeg-downloader", "ffmpeg", "bin") : "";
   const childEnv = { ...process.env, PYTHONIOENCODING: "utf-8", PATH: toolPath && fs.existsSync(toolPath) ? toolPath + path.delimiter + process.env.PATH : process.env.PATH };
+  if (flag("--modern")) childEnv.SANFLIX_UI = "modern";
   for (const folder of ["media/movies", "media/series", "media/music", "database", "thumbnails"]) fs.mkdirSync(path.join(ROOT, folder), { recursive: true });
   const hasFfmpeg = ["ffmpeg", "ffprobe"].every((tool) => spawnSync(tool, ["-version"], { stdio: "ignore", env: childEnv }).status === 0);
   if (!hasFfmpeg) {

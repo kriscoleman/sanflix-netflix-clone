@@ -1,229 +1,82 @@
-<div align="center">
+# Sanflix
 
-# 🎬 FLIXX — Self-Hosted Personal Media Streaming Server & Netflix-Style Player
+Sanflix streams movies, series, music, and photos from your own library. Browse featured titles, pick up where you left off, or save something for later in My List.
 
-### *Your Library. Your Cinema.*
+![Sanflix home showing a featured title and movie and series shelves populated with test media](docs/images/sanflix-library.jpg)
 
-A lightweight, self-hosted streaming platform with a cinematic glassmorphism interface, built for your personal collection of movies, TV shows, and music.
+[Quick start](#quick-start) · [Add media](#add-media) · [Playback and sharing](#playback-and-sharing) · [Docker](#docker) · [Development](#development)
 
-[![Built by Santhosh](https://img.shields.io/badge/Developer-Santhosh%20A-red?style=for-the-badge&logo=github&link=https://a-santhosh-hub.github.io/in/)](https://a-santhosh-hub.github.io/in/)
-[![Studio SanStudio](https://img.shields.io/badge/Studio-SanStudio-blue?style=for-the-badge&logo=codeforces&link=https://sanstudio-hub.github.io/in/)](https://sanstudio-hub.github.io/in/)
-[![Python](https://img.shields.io/badge/Python-3.10%2B-3776AB?style=for-the-badge&logo=python&logoColor=white)](https://www.python.org/)
-[![Flask](https://img.shields.io/badge/Flask-3.x-000000?style=for-the-badge&logo=flask&logoColor=white)](https://flask.palletsprojects.com/)
-[![FFmpeg](https://img.shields.io/badge/FFmpeg-HLS%20Transcoding-007808?style=for-the-badge&logo=ffmpeg&logoColor=white)](https://ffmpeg.org/)
-[![WebRTC](https://img.shields.io/badge/WebRTC-P2P%20Sharing-333333?style=for-the-badge&logo=webrtc&logoColor=white)](https://webrtc.org/)
-[![License](https://img.shields.io/badge/License-MIT-green?style=for-the-badge)](LICENSE)
+## Quick start
 
-[Quick Start](#-quick-start) • [Why I Built This](#-why-i-built-this-story) • [Features](#-features) • [How to Share with Friends](#-sharing-with-friends-cloudflare-tunnel--lan) • [Architecture](#-project-architecture) • [SEO & GitHub Setup](#-how-to-publish-on-github-seo-guide) • [Portfolio Showcase](#-why-this-shines-in-a-portfolio) • [Legal & Disclaimer](#-legal-disclaimer--copyright)
+Install Bun, Python 3.10 or newer, and FFmpeg with FFprobe on your path. [Bun installation](https://bun.sh/) · [Python downloads](https://www.python.org/downloads/) · [FFmpeg downloads](https://ffmpeg.org/download.html)
 
----
+Run these commands from the repository root.
 
-</div>
-
-## 💡 Why I Built This (Story & Vision)
-
-> *"I am a huge movie lover. Over the years, I curated a large personal collection of movies, TV series, concert recordings, and tutorial videos on my hard drives. But when I wanted to watch them seamlessly across my devices or share a movie night with friends, I hit a wall."*
->
-> — **Santhosh A (@A-Santhosh-Hub)** ([Portfolio](https://a-santhosh-hub.github.io/in/) | [SanStudio](https://sanstudio-hub.github.io/in/))
-
-### The Problem with Existing Solutions
-When searching GitHub and the web for a self-hosted media player:
-1. **Most "Netflix Clones" on GitHub are fake**: They are purely static HTML/React frontend mockups that fetch movie trailers from TMDB API. They **cannot** stream real video files from your disk.
-2. **Traditional Media Servers (Plex, Jellyfin, Emby) are heavy**: They require heavy background services, complicated Docker setups, high memory usage, and proprietary account sign-ins.
-3. **No simple way to stream locally & securely tunnel to friends**: I wanted an app where you simply drop your video files into a folder, run **one command**, and instantly get a responsive, beautiful streaming interface on your laptop, phone, TV, or over Cloudflare Tunnels for friends.
-
-### The Solution: FLIXX
-**FLIXX** bridges the gap:
-- **Zero Config**: Drop video files in `media/` and run `npm run dev`. Everything (Python venv, packages, secrets, scanner) runs automatically.
-- **Cinematic Glass Interface**: A modern frosted-glass design (inspired by modern OS glass aesthetics and Netflix's intuitive UX).
-- **Real Streaming Engine**: Uses **FFmpeg** and **HLS (HTTP Live Streaming)** for smooth, adaptive playback of 4K, 1080p, MKV, MP4, and multi-track audio.
-- **Peer-to-Peer Hub & Sharing**: WebRTC direct device-to-device streaming and private share links so friends can stream without stressing server bandwidth.
-
----
-
-## ⚡ Comparison: Why FLIXX?
-
-| Feature | Standard GitHub "Netflix Clones" | Heavy Media Servers (Plex/Jellyfin) | 🚀 FLIXX |
-| :--- | :---: | :---: | :---: |
-| **Real Local Video Streaming** | ❌ (Static dummy UI) | ✅ | ✅ **Yes (MP4, MKV, WebM, HLS)** |
-| **Setup Complexity** | Low | High (Docker, DB, config) | 🟢 **1 Command (`npm run dev`)** |
-| **Resource Usage** | N/A | High (RAM/CPU heavy) | ⚡ **Ultra-lightweight (Python/Waitress)** |
-| **Multi-Device / Mobile UI** | Often desktop-only | App required | 📱 **100% Responsive Glass Web App** |
-| **Automatic Poster Fetching** | Needs API Keys | Needs API Keys | 🪄 **Keyless (Wikipedia/TVMaze) + TMDB option** |
-| **P2P Device-to-Device Sharing** | ❌ | ❌ | 🌐 **Built-in WebRTC Shared Hub** |
-| **YouTube Player Integration** | ❌ | ❌ | 📺 **Built-in Ad-free TV YouTube player** |
-| **Multi-Track Audio Selection** | ❌ | ✅ | ✅ **Instant switch without transcoding** |
-
----
-
-## 🌟 Features
-
-### 🎬 1. Media Library & Streaming
-- **Supported Video**: `.mp4`, `.mkv`, `.webm`, `.avi`, `.mov`
-- **Supported Audio**: `.mp3`, `.m4a`, `.aac`, `.wav`, `.flac`, `.ogg`, `.opus`
-- **HLS Adaptive Streaming**: Background segmentation for fast seeking and zero buffering on heavy 4K/high-bitrate movies.
-- **Embedded Audio Track Selector**: Switch between dual-audio or multi-language tracks embedded in your MKV/MP4 files directly from the player.
-- **Resume Playback**: Remembers your exact playback position across restarts.
-- **Smart Next Episode**: Automatic 10-second countdown transition for TV shows.
-
-### 🎨 2. Glassmorphism UI & Experience
-- **Responsive Layout**: Seamless experience across Desktop, Tablet, iPhone/Android, and Smart TVs.
-- **Floating Glass Navigation**: Translucent frosted-glass panels with system-preference aware contrast toggles ("Reduce Transparency" mode).
-- **Touch Gestures**: Double-tap left/right to skip 10 seconds on mobile devices.
-- **Keyboard Shortcuts**: Space to toggle play, arrow keys to seek and adjust volume, `F` for fullscreen, `M` to mute.
-
-### 🔍 3. Automatic Artwork & Discovery
-- **Keyless Auto-Posters**: Automatically extracts movie titles from filenames (e.g. `Inception.2010.1080p.mkv` ➔ `Inception`) and fetches high-res artwork from Wikipedia and TVMaze without requiring any API keys.
-- **TMDB Integration (Optional)**: Drop a free TMDB API key in `tmdb_key.txt` to unlock landscape cinematic banners and backdrops.
-- **Instant Search**: Search titles, filenames, series names, or audio tracks in real time.
-
-### 🌐 4. Shared Hub & WebRTC P2P
-- **Direct P2P Streaming**: Stream files directly between browser tabs or friends' devices using WebRTC without uploading the file to the server.
-- **Private Share Links (Localgram)**: Generate expiring, revocable share links for specific movies so friends can watch without giving them full library access.
-
-### 📺 5. Built-in YouTube Player
-- Search and stream YouTube videos directly in the custom cinematic TV player without ads or third-party extensions (powered by `yt-dlp`).
-
-### 🔒 6. Dual-Tier Security
-- **Viewer Password**: Protects access when streaming over LAN, Wi-Fi, or public tunnels.
-- **Admin Password**: Protects library uploads, file indexing, and administrative management.
-- **Localhost Bypass**: Instant access from the host machine without tedious login prompts.
-
----
-# 🎬 FLIXX — Self-Hosted Personal Media Streaming Server & Netflix-Style Player
-
-**FLIXX** is an open-source, lightweight self-hosted media streaming server framework created by **Santhosh A (@A-Santhosh-Hub)**. Designed with a cinematic glassmorphism UI, it features real HLS video streaming, multi-track audio selection, and WebRTC peer-to-peer sharing capabilities.
-
-
----
-## 🚀 Quick Start
-
-### Prerequisites
-1. **Node.js 18+** — [Download Node.js](https://nodejs.org)
-2. **Python 3.10+** — [Download Python](https://www.python.org/downloads/) *(On Windows, tick "Add python.exe to PATH")*
-3. **FFmpeg & FFprobe** — Reads video metadata & converts HLS:
-   - **Windows**: `winget install Gyan.FFmpeg`
-   - **macOS**: `brew install ffmpeg`
-   - **Linux**: `sudo apt install ffmpeg`
-
-### Installation & Launch in 1 Step
-
-```bash
-# Clone the repository
-git clone https://github.com/A-Santhosh-Hub/sanflix-netflix-clone.git
-cd sanflix-netflix-clone
-
-# Start the launcher
-npm run dev
+```sh
+bun install --cwd frontend --frozen-lockfile
+bun run dev:ui
 ```
 
-That's it! The launcher automatically:
-1. Detects Python and creates a `.venv` virtual environment.
-2. Installs dependencies (`Flask`, `Waitress`, `yt-dlp`).
-3. Generates secure random credentials in `sanflix.env`.
-4. Creates media directories (`media/movies`, `media/series`, `media/music`).
-5. Opens your browser automatically at **`http://localhost:5000`**.
+The launcher builds the Astro interface, sets up the Python environment, creates `sanflix.env` on first run, scans the managed media folders, and opens the app at [http://localhost:5000](http://localhost:5000) or the next available port.
 
----
+To watch from another device on your network, start with `bun run dev:ui --lan`. Open the server's LAN address and sign in with the viewing password in `sanflix.env`.
 
-## 📂 Adding Your Media
+Choose **Classic interface** in the library menu to switch in your browser. **Try the new Sanflix** in the classic footer switches back. Browser choices take precedence over the server default.
 
-Place your media files into the respective folders:
+## Add media
 
-```text
-sanflix/
-└── media/
-    ├── movies/
-    │   ├── Inception (2010).mp4
-    │   └── Interstellar.mkv
-    ├── series/
-    │   └── Breaking Bad/
-    │       └── Season 1/
-    │           ├── Breaking.Bad.S01E01.mkv
-    │           └── Breaking.Bad.S01E02.mkv
-    └── music/
-        ├── Bohemian Rhapsody.flac
-        └── Synthwave Mix.mp3
-```
+Place files in `media/movies`, `media/series`, or `media/music` before starting Sanflix. Use a filename such as `Show.S01E01.mkv` so episodes group by season. You can also upload a file from **Library menu → Manage library → Add media** or rerun the scanner from the launcher’s Python environment.
 
-After adding files, run:
-```bash
+```sh
 python scan_media.py
 ```
-*(Or use the **Manage Library** button in the FLIXX web UI to upload files directly from your browser).*
 
-## External media libraries
+To index a folder already mounted on the server, open **Library menu → Manage library → Libraries**, register the path, and select **Scan**. Use the library manager to update metadata, assign tags, and create curated channels. [Media libraries and catalog management](docs/MEDIA-MANAGEMENT.md)
 
-FLIXX can index mounted directories without copying or modifying their media. Open **Manage library → Libraries**, add the path as FLIXX sees it, choose a content type, and scan. Libraries are read-only by default. Docker bind mount examples, scan settings, metadata portability, and database migration details are in [Media management](docs/MEDIA-MANAGEMENT.md).
+## Playback and sharing
 
-The repository includes a Dockerfile and `docker-compose.yml`. The example mounts `/mnt/media/movies`, `/mnt/media/tv`, and `/mnt/media/collections` inside the container as read-only libraries.
+- **Browse and resume.** Use search or filter by library, channel, and tag. Continue Watching, My List, and watch history are stored in your browser.
+- **Watch on demand.** Play compatible files directly, select an audio track, and use the player’s HLS control to prepare a stream for reuse. Series include season selection and next-episode playback. [Playback details](docs/PLAYBACK-SYNC.md)
+- **Share a title.** Open a title’s details to create a private link with an expiry and separate playback and download permissions. Revoke links under **Shared links**. Set `SANFLIX_SHARE_CREATORS=viewers` in `sanflix.env` if viewers should be able to create links.
+- **Use Hub.** Play media from your device or send it directly to other Hub users over WebRTC.
+- **Watch YouTube.** Search videos, channels, and playlists, save videos to revisit, and choose a streaming quality.
 
----
+Press `/` to search the library. In the player, use Space to play or pause, the arrow keys to seek or change volume, and `F` for fullscreen. Double-tap either side of the player on a touch screen to skip ten seconds.
 
-## 🌍 Sharing with Friends (Cloudflare Tunnel / LAN)
+## Docker
 
-### Option 1: On Your Local Wi-Fi (LAN)
-Run:
-```bash
-npm start
-```
-FLIXX will bind to `0.0.0.0:5000`. Other computers, tablets, or phones on the same Wi-Fi can open:
-`http://<YOUR-COMPUTER-LOCAL-IP>:5000` (e.g. `http://192.168.1.15:5000`) and sign in using the **Viewer Password** found in `sanflix.env`.
+Create `sanflix.env` if you have not used the local launcher, then build with Docker Compose. Review the host folder paths in `docker-compose.yml` before starting.
 
-### Option 2: Share Anywhere via Free Cloudflare Tunnel
-To share with friends outside your home without port-forwarding:
-1. Download [Cloudflare `cloudflared`](https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/downloads/).
-2. Run:
-   ```bash
-   cloudflared tunnel --url http://localhost:5000
-   ```
-3. Cloudflare gives you a secure HTTPS URL (e.g. `https://random-name.trycloudflare.com`).
-4. Send the URL and your **Viewer Password** (from `sanflix.env`) to your friends. They can now watch your movie collection securely!
-
----
-
-## 🛠 Project Architecture
-
-```text
-sanflix/
-├── app.py                    # Flask application core, streaming endpoints & authentication
-├── serve.py                  # Production WSGI entry point (Waitress)
-├── scan_media.py             # Media scanner & metadata extraction (FFprobe)
-├── convert_hls.py            # Standalone background HLS conversion
-├── hls_manager.py            # HLS cache management & stream chunking
-├── poster_fetcher.py         # Artwork scraper (Wikipedia, TVMaze, TMDB)
-├── hubroom.py                # WebRTC signaling server for P2P watch rooms
-├── localgram.py              # Single-file expiring share links
-├── youtube_catalog.py        # YouTube search & catalog provider (yt-dlp)
-├── youtube_stream.py         # YouTube video stream resolver
-├── make_secrets.py           # Auto-generates random secure passwords
-├── scripts/dev.cjs           # Cross-platform zero-dependency launcher
-├── templates/                # HTML5 templates (Cinematic Player, Grid, Hub)
-├── static/                   # Glassmorphism CSS & Vanilla JavaScript
-└── tests/                    # Unit, regression, and E2E browser tests
+```sh
+python make_secrets.py
+docker compose up --build
 ```
 
+The image builds the Astro frontend with Bun and serves it from Flask. The Compose example keeps the catalog, thumbnails, and HLS cache on persistent volumes and shows how to mount external media read-only. Register mounted folders under **Manage library → Libraries**. [Docker bind mounts](docs/MEDIA-MANAGEMENT.md#docker-bind-mounts)
 
-## ⚖️ Legal Disclaimer & Copyright
+Docker defaults to the Astro interface. Set `SANFLIX_UI=classic` in `sanflix.env` to make the classic interface the server default.
 
-- **No Media Bundled**: FLIXX is an open-source software player engine. It **does not contain or distribute any copyrighted movies, audio, or video files**.
-- **User Responsibility**: Users stream their own personally owned media collections.
-- **Fair Use & Independence**: FLIXX is an independent open-source project created by **Santhosh A (@A-Santhosh-Hub)** and **SanStudio**. It is **not** affiliated with, endorsed by, or associated with Netflix, Inc., Google LLC, or YouTube. "Netflix" is referenced solely for interface style description under fair descriptive use.
-- **Safe to Host on GitHub**: Because this repository contains only original open-source source code and no pirated content, hosting this project on GitHub is 100% compliant with GitHub's Terms of Service and DMCA policies.
+## Development
 
----
+| Path | Purpose |
+| --- | --- |
+| `frontend/` | Astro pages and components, Tailwind styles, Heroicons, and the Bun lockfile |
+| `app.py`, `modern_ui.py`, `serve.py` | Flask routes, frontend delivery, and the Waitress entry point |
+| `static/`, `templates/` | Shared browser controllers and the classic interface |
+| `catalog_store.py`, `scan_media.py`, `hls_manager.py` | Catalog persistence, media scanning, and HLS preparation |
+| `hubroom.py`, `localgram.py`, `youtube_catalog.py` | Hub signaling, private title links, and YouTube discovery |
 
-## 👨‍💻 Author & Studio
+To build the frontend without starting a server, run `bun run build:ui`. With the Python dependencies installed, run `python -m unittest discover -s tests -p test_modern_ui.py` to check that Flask can render and serve the build. To use the build with a standalone Waitress server, set `SANFLIX_UI=modern` in `sanflix.env` and run `python serve.py`.
 
-Designed and crafted with ❤️ by:
+## Credits
 
-- **Santhosh A (@A-Santhosh-Hub)** — [Portfolio Website](https://a-santhosh-hub.github.io/in/) • [GitHub Profile](https://github.com/A-Santhosh-Hub)
-- **SanStudio** — [Official Hub](https://sanstudio-hub.github.io/in/)
+Sanflix was originally created by [Santhosh A](https://github.com/A-Santhosh-Hub) and [SanStudio](https://sanstudio-hub.github.io/in/). The current browsing and title details took inspiration from [Nextflix](https://github.com/ayushiee/nextflix).
 
-If you like this project, please consider giving it a ⭐ on GitHub!
+<details>
+<summary>Artwork source</summary>
 
----
+The built-in ImageGen tool created [the empty-library artwork](frontend/src/assets/cinema-entrance.jpg).
 
-## 📄 License
+> Use case: photorealistic-natural. Generate a single extremely widescreen 2.4:1 cinematic still for the empty-library hero of an independent personal cinema app. A striking dark brutalist concrete cinematheque building and tall doorway with burnt orange-red light spilling onto black rain-wet pavement, blue-black night, deep shadow, a little warm mist. One tiny distant silhouetted figure standing near the entrance for visual scale. Entrance and architectural depth on rightmost third with right-side vanishing point. Left 50% has deep dark desaturated concrete and architectural texture, clean negative space for web copy. Film-grain texture, subtle halation, great black levels, burnt vermilion with understated warm/dark teal grading, stylish architectural photograph, wider framing with atmospheric margins, no logos, no signage, no text, no watermark.
 
-This project is licensed under the [MIT License](LICENSE) — free for personal and educational use.
+</details>

@@ -1,0 +1,101 @@
+---
+import Shell from "../layouts/Shell.astro";
+import Icon from "../components/Icon.astro";
+import Appearance from "../components/Appearance.astro";
+import Credit from "../components/Credit.astro";
+import "../styles/player.css";
+---
+<Shell title="Now playing — Sanflix" bodyClass="player-page controls-visible">
+  <main class="player-wrapper" id="player-wrapper" aria-label="Now playing">
+    <video id="video" preload="metadata" playsinline></video>
+  </main>
+  <div class="player-loading" id="player-loading" role="status" aria-live="polite">
+    <div class="spinner"></div><div class="loading-brand">Loading video</div>
+  </div>
+  <div class="center-indicator" id="center-indicator" aria-hidden="true"><svg id="center-icon" viewBox="0 0 24 24" fill="currentColor"><path d="M6 4v16l14-8z" /></svg></div>
+  <div class="seek-flash left" id="seek-flash-left" aria-hidden="true"><Icon name="arrow-uturn-left" /> 10s</div>
+  <div class="seek-flash right" id="seek-flash-right" aria-hidden="true"><Icon name="arrow-uturn-right" /> 10s</div>
+
+  <section class="player-controls visible" id="player-controls" aria-label="Playback controls">
+    <header class="controls-top">
+      <button class="ctrl-btn btn-back" id="btn-back" type="button" aria-label="Back to library"><Icon name="arrow-left" /></button>
+      <div class="now-playing">
+        <h1 class="player-title" id="player-title">Loading…</h1>
+        <div class="player-subtitle"><span id="player-show-info"></span><span id="player-episode-number"></span></div>
+        <p class="player-mode" id="playback-mode" aria-live="polite"></p>
+      </div>
+      <button class="ctrl-btn hidden" id="btn-episode-numbers" type="button" aria-label="Hide episode numbers" aria-pressed="false" title="Hide episode numbers"><Icon name="eye" /></button>
+      <Appearance iconOnly />
+    </header>
+
+    <div class="controls-bottom">
+      <div class="progress-container">
+        <span id="time-current">0:00</span>
+        <div class="progress-bar" id="progress-bar" role="slider" tabindex="0" aria-label="Playback position" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+          <div class="progress-buffered" id="progress-buffered"></div><div class="progress-filled" id="progress-filled"></div>
+          <div class="progress-thumb" id="progress-thumb"></div><div class="progress-tooltip" id="progress-tooltip">0:00</div>
+        </div>
+        <span id="time-total">0:00</span>
+      </div>
+      <div class="controls-buttons">
+        <div class="controls-left">
+          <button class="ctrl-btn primary-control" id="btn-playpause" type="button" aria-label="Play or pause"><svg id="icon-play" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M6 4v16l14-8z" /></svg></button>
+          <button class="ctrl-btn seek-control" id="btn-rewind" type="button" aria-label="Rewind 10 seconds"><Icon name="arrow-uturn-left" /><small>10</small></button>
+          <button class="ctrl-btn seek-control" id="btn-forward" type="button" aria-label="Forward 10 seconds"><Icon name="arrow-uturn-right" /><small>10</small></button>
+          <button class="ctrl-btn" id="btn-volume" type="button" aria-label="Mute or unmute"><svg id="icon-volume" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M3 9h4l5-4v14l-5-4H3zM16 8a6 6 0 0 1 0 8m3-11a10 10 0 0 1 0 14" /></svg></button>
+          <div class="volume-slider-container" id="volume-slider-container"><input type="range" class="volume-slider" id="volume-slider" min="0" max="1" step="0.05" value="1" aria-label="Volume" /></div>
+        </div>
+        <div class="controls-right">
+          <label class="audio-control hidden" id="audio-control"><span class="sr-only">Audio track</span><select id="audio-track"></select></label>
+          <button class="ctrl-btn" id="btn-speed" type="button" aria-label="Playback speed"><span class="speed-display" id="speed-display">1x</span></button>
+          <button class="ctrl-btn hidden" id="btn-subtitles" type="button" aria-label="Subtitles unavailable"><Icon name="chat-bubble-bottom-center-text" /></button>
+          <button class="ctrl-btn hidden" id="btn-episodes" type="button" aria-label="Episodes"><Icon name="rectangle-stack" /></button>
+          <button class="ctrl-btn hidden" id="btn-next" type="button" aria-label="Next episode"><Icon name="forward" /></button>
+          <button class="ctrl-btn" id="btn-hls" type="button" aria-label="Prepared playback (HLS)" title="Prepared playback"><span class="hls-icon-label">HLS</span></button>
+          <button class="ctrl-btn" id="btn-metadata" type="button" aria-label="Video info"><Icon name="information-circle" /></button>
+          <button class="ctrl-btn" id="btn-fullscreen" type="button" aria-label="Fullscreen"><svg id="icon-fullscreen" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M9 3H3v6m12-6h6v6M3 15v6h6m12-6v6h-6" /></svg></button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <div class="hls-panel" id="hls-panel" role="dialog" aria-modal="true" aria-labelledby="hls-panel-title">
+    <section class="hls-panel-box">
+      <h2 id="hls-panel-title">Prepared playback</h2>
+      <p id="hls-panel-desc">Prepare a version that can play without live conversion.</p>
+      <div class="hls-progress-bar" id="hls-progress-bar"><div class="hls-progress-fill" id="hls-progress-fill"></div></div>
+      <p class="hls-status-text" id="hls-status-text" role="status"></p>
+      <div class="hls-btn-row"><button class="btn-play" id="btn-hls-start" type="button">Prepare video</button><button class="btn-info" id="btn-hls-cancel" type="button">Close</button></div>
+    </section>
+  </div>
+
+  <div id="audio-status" class="audio-status" role="status" aria-live="polite"></div>
+  <aside class="metadata-panel player-drawer" id="metadata-panel" aria-labelledby="meta-title">
+    <button class="meta-close icon-button" id="meta-close" type="button" aria-label="Close video information"><Icon name="x-mark" /></button>
+    <h2 id="meta-title">Video info</h2>
+    <div id="meta-items"></div>
+    <section class="player-manage-tools">
+      <h3>Labels</h3>
+      <div class="label-chip-row" id="player-tag-row"><div id="player-tags" class="label-chip-row"></div><button id="player-tag-reveal" class="label-reveal" type="button" aria-label="Add label"><Icon name="plus" /></button></div>
+      <div class="label-entry hidden" id="player-tag-entry"><input id="player-tag-input" class="form-input" placeholder="Search or create a label" aria-label="Label name" autocomplete="off" /><button class="btn-info" id="player-tag-add" type="button">Add</button><div id="player-tag-suggestions" class="label-suggestions hidden"></div></div>
+    </section>
+    <section class="player-manage-tools">
+      <label for="player-rename">Filename</label>
+      <input id="player-rename" class="form-input" /><button class="btn-info" id="player-rename-btn" type="button">Save filename</button>
+      <div id="player-manage-status" role="status"></div>
+    </section>
+    <footer><Credit /></footer>
+  </aside>
+  <aside class="episode-sidebar player-drawer" id="episode-sidebar" aria-labelledby="ep-show-name">
+    <button class="ep-close icon-button" id="ep-close" type="button" aria-label="Close episodes"><Icon name="x-mark" /></button>
+    <header class="episode-sidebar-header"><h2 id="ep-show-name">Episodes</h2><p id="ep-now-playing"></p></header>
+    <div id="ep-seasons-list"></div>
+  </aside>
+  <div class="up-next hidden" id="up-next" role="status">
+    <div><span id="up-next-label"></span><strong id="up-next-title"></strong></div>
+    <button id="up-next-play" class="btn-play" type="button">Play next</button><button id="up-next-cancel" class="btn-info" type="button">Stay here</button>
+  </div>
+  <script is:inline src="/static/vendor/hls.min.js"></script>
+  <script is:inline src="/static/common.js"></script>
+  <script is:inline id="player-config" data-media-id="{{ media_id }}" data-return-to="{{ return_to }}" src="/static/player.js"></script>
+</Shell>

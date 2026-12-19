@@ -32,6 +32,7 @@
         <button class="btn-play" type="submit">Sign in</button>
       </form>
       <p class="login-note">Your library. Your cinema.</p>
+      {% if modern_ui_available() %}<p><a href="/interface/modern">Try the new Sanflix</a></p>{% endif %}
       <p class="site-credit">Made by {% include '_credit.html' %}</p>
     </main>
   </body>

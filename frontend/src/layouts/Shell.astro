@@ -1,0 +1,28 @@
+---
+import "@fontsource-variable/inter";
+import "../styles/base.css";
+
+interface Props {
+  title: string;
+  bodyClass?: string;
+  shared?: boolean;
+}
+const { title, bodyClass, shared = false } = Astro.props;
+---
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#101010" />
+    {!shared && <meta name="csrf-token" content="{{ csrf_token() }}" />}
+    {shared && <Fragment><meta name="referrer" content="no-referrer" /><meta name="robots" content="noindex, nofollow" /></Fragment>}
+    <title>{title}</title>
+    <link rel="icon" type="image/svg+xml" href="/static/favicon.svg" />
+    <script is:inline src="/static/appearance.js"></script>
+    <slot name="head" />
+  </head>
+  <body class:list={["modern-ui", bodyClass]}>
+    <slot />
+  </body>
+</html>

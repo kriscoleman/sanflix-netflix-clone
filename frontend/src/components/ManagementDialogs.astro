@@ -1,0 +1,226 @@
+    <div
+      class="modal-overlay hidden"
+      id="admin-modal"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="admin-upload-title"
+    >
+      <div class="modal-content admin-dialog upload-dialog">
+        <button class="modal-close" id="admin-close" aria-label="Close upload">
+          &times;
+        </button>
+
+        <h2 id="admin-upload-title">Manage library</h2>
+        <div class="manager-tabs" role="tablist" aria-label="Media manager">
+          <button type="button" class="active" role="tab" data-manager-tab="upload" aria-selected="true">Add media</button>
+          <button type="button" role="tab" data-manager-tab="libraries" aria-selected="false">Libraries</button>
+          <button type="button" role="tab" data-manager-tab="inventory" aria-selected="false">Inventory</button>
+          <button type="button" role="tab" data-manager-tab="tags" aria-selected="false">Tags</button>
+          <button type="button" role="tab" data-manager-tab="channels" aria-selected="false">Channels</button>
+        </div>
+        <section class="manager-panel" id="manager-panel-upload">
+        <form id="admin-upload-form" class="admin-form">
+          <div>
+            <label for="upload-category">Category</label
+            ><select id="upload-category" name="category">
+              <option value="movies">Movies</option>
+              <option value="series">TV Shows</option>
+              <option value="music">Music</option>
+            </select>
+          </div>
+          <div id="upload-show-field" class="hidden">
+            <label for="upload-show">Show name</label
+            ><input
+              id="upload-show"
+              name="show"
+              type="text"
+              maxlength="120"
+              placeholder="For example: One Piece"
+              class="form-input"
+            /><small>Use an episode filename such as Show.S01E01.mp4.</small>
+          </div>
+          <div>
+            <label for="upload-file">Media file</label
+            ><input
+              type="file"
+              id="upload-file"
+              name="file"
+              accept=".mp4,.mkv,.webm,.avi,.mov,.mp3,.m4a,.aac,.wav,.flac,.ogg,.opus"
+              required
+            />
+          </div>
+          <div id="upload-progress-container" class="hidden">
+            <div class="upload-progress-label">
+              <span>Uploading...</span><span id="upload-percent">0%</span>
+            </div>
+            <div class="upload-track"><div id="upload-bar"></div></div>
+          </div>
+          <div id="upload-status" class="form-status" role="status"></div>
+          <button type="submit" id="admin-submit-btn" class="btn-play">
+            Upload media
+          </button>
+        </form>
+        </section>
+        <section class="manager-panel hidden" id="manager-panel-libraries" aria-labelledby="library-manager-title">
+          <h3 id="library-manager-title">Media libraries</h3>
+          <p class="muted">Add directories already mounted on this server. Scanning indexes files in place.</p>
+          <form id="library-form" class="admin-form manager-form">
+            <div><label for="library-name">Library name</label><input class="form-input" id="library-name" maxlength="100" required placeholder="Movies on NAS" /></div>
+            <div><label for="library-path">Mounted path on server</label><input class="form-input" id="library-path" required placeholder="/media/movies" /><small>Use the path as it appears inside the Sanflix container or host process.</small></div>
+            <div><label for="library-type">Content type</label><select id="library-type"><option value="mixed">Mixed media</option><option value="movies">Movies</option><option value="series">TV shows</option><option value="videos">General videos</option><option value="music">Music</option><option value="photos">Photos</option><option value="hub">Hub collection</option></select></div>
+            <label class="manager-check"><input type="checkbox" id="library-writable" /> Allow explicit file and metadata changes</label>
+            <label class="manager-check"><input type="checkbox" id="library-symlinks" /> Allow following symlinks outside this library</label>
+            <button class="btn-play" type="submit">Add library</button>
+            <div class="form-status" id="library-status" role="status"></div>
+          </form>
+          <div id="library-list" class="manager-list"></div>
+        </section>
+        <section class="manager-panel hidden" id="manager-panel-inventory" aria-labelledby="inventory-title">
+          <h3 id="inventory-title">Media inventory</h3>
+          <p class="muted">Rename a file from its row. To tag a group, check the items below, choose a tag, then apply it.</p>
+          <div class="inventory-tools">
+            <input class="form-input" id="inventory-search" type="search" placeholder="Search titles and filenames" aria-label="Search media inventory" />
+            <select id="bulk-tag-select" aria-label="Tag to apply"><option value="">Choose a tag</option></select>
+            <button type="button" class="btn-info" id="bulk-tag-apply">Apply tag to checked</button>
+            <button type="button" class="btn-info" id="inventory-select-visible">Select visible</button>
+            <span class="inventory-selection-count" id="inventory-selection-count">0 selected</span>
+          </div>
+          <div id="inventory-status" class="form-status" role="status"></div>
+          <div id="inventory-list" class="manager-list"></div>
+          <form id="media-edit-form" class="admin-form manager-form hidden">
+            <h3 id="media-edit-heading">Edit media details</h3><input type="hidden" id="media-edit-id" />
+            <section class="manager-quick-tools" aria-labelledby="media-tags-heading">
+              <h4 id="media-tags-heading">Tags for this item</h4>
+              <p class="muted">Add or remove tags here. Use the checkboxes above to apply one tag to several items.</p>
+              <div id="media-item-tags" class="media-item-tags"></div>
+              <div class="inventory-tools"><select id="media-item-tag-select" aria-label="Tag to assign"><option value="">Choose a tag</option></select><button type="button" class="btn-info" id="media-item-tag-add">Add tag</button></div>
+            </section>
+            <section class="manager-quick-tools" aria-labelledby="media-file-actions-heading">
+              <h4 id="media-file-actions-heading">File and folder names</h4>
+              <p class="muted">These actions rename items on disk. The library must be writable.</p>
+              <div class="inventory-tools"><label class="manager-field-label" for="media-rename">New filename</label><input class="form-input" id="media-rename" placeholder="Keep the existing extension" /><button type="button" class="btn-info" id="media-rename-btn">Rename file</button></div>
+              <div class="inventory-tools"><label class="manager-field-label" for="media-dir-rename">New containing-folder name</label><input class="form-input" id="media-dir-rename" placeholder="Rename containing folder" /><button type="button" class="btn-info" id="media-dir-rename-btn">Rename folder</button></div>
+            </section>
+            <h4 class="metadata-section-heading">Title and description</h4>
+            <div><label for="media-display-title">Display title</label><input class="form-input" id="media-display-title" maxlength="200" required /></div>
+            <div><label for="media-original-title">Original title</label><input class="form-input" id="media-original-title" /></div>
+            <div><label for="media-description">Description</label><textarea class="form-input" id="media-description" rows="3"></textarea></div>
+            <h4 class="metadata-section-heading">Credits and release details</h4>
+            <div class="metadata-field-grid"><div><label for="media-year">Release year</label><input class="form-input" id="media-year" inputmode="numeric" /></div><div><label for="media-genre">Genre</label><input class="form-input" id="media-genre" placeholder="Drama, Sci-Fi" /></div><div><label for="media-director">Director</label><input class="form-input" id="media-director" /></div><div><label for="media-cast">Cast</label><input class="form-input" id="media-cast" placeholder="Names separated by commas" /></div><div><label for="media-rating">Content rating</label><input class="form-input" id="media-rating" /></div><div><label for="media-language">Language</label><input class="form-input" id="media-language" /></div></div>
+            <div><label for="media-artwork">Artwork reference</label><input class="form-input" id="media-artwork" /></div>
+            <div><label for="media-custom">Custom metadata (JSON)</label><textarea class="form-input" id="media-custom" rows="3">{}</textarea></div>
+            <div id="metadata-preview" class="metadata-preview" aria-live="polite"></div>
+            <div class="manager-actions"><button type="submit" class="btn-play">Save details</button><button type="button" class="btn-info" id="metadata-preview-btn">Preview changes</button><select id="metadata-import-source" aria-label="Metadata source"><option value="resolved">Import resolved</option><option value="sidecar">Import JSON or NFO</option><option value="embedded">Import embedded tags</option></select><button type="button" class="btn-info" id="metadata-import-btn">Import metadata</button><button type="button" class="btn-info" id="metadata-export-json-btn">Export JSON sidecar</button><button type="button" class="btn-info" id="metadata-export-nfo-btn">Export NFO</button><button type="button" class="btn-info" id="metadata-embed-btn">Write embedded tags</button></div>
+            <div id="media-edit-status" class="form-status" role="status"></div>
+          </form>
+        </section>
+        <section class="manager-panel hidden" id="manager-panel-tags" aria-labelledby="tag-manager-title">
+          <h3 id="tag-manager-title">Tag library</h3>
+          <form id="tag-form" class="admin-form manager-form">
+            <div><label for="tag-name">Tag name</label><input class="form-input" id="tag-name" maxlength="80" required /></div>
+            <div><label for="tag-category">Category</label><select id="tag-category"></select></div>
+            <div><label for="tag-new-category">Add a category</label><div class="inventory-tools"><input class="form-input" id="tag-new-category" maxlength="40" placeholder="e.g. Era" /><button class="btn-info" type="button" id="tag-add-category">Add category</button></div></div>
+            <div><label for="tag-color">Color</label><input id="tag-color" type="color" value="#8b7cff" /></div>
+            <div><label for="tag-description">Description</label><input class="form-input" id="tag-description" maxlength="500" /></div>
+            <button class="btn-play" type="submit">Create tag</button><div class="form-status" id="tag-status" role="status"></div>
+          </form>
+          <div id="tag-list" class="manager-list"></div>
+        </section>
+        <section class="manager-panel hidden" id="manager-panel-channels" aria-labelledby="channel-manager-title">
+          <h3 id="channel-manager-title">Curated channels</h3>
+          <form id="channel-form" class="admin-form manager-form">
+            <input type="hidden" id="channel-id" />
+            <div><label for="channel-name">Channel name</label><input class="form-input" id="channel-name" maxlength="100" required /></div>
+            <div><label for="channel-description">Description</label><textarea class="form-input" id="channel-description" rows="2"></textarea></div>
+            <div><label for="channel-artwork">Artwork reference</label><input class="form-input" id="channel-artwork" /></div>
+            <label class="manager-check"><input type="checkbox" id="channel-visible" checked /> Visible to viewers</label>
+            <div><label for="channel-items">Media in channel (select multiple; order is preserved)</label><select id="channel-items" multiple size="8"></select></div>
+            <div><span class="manager-field-label">Channel order</span><div id="channel-order-list" class="channel-order-list"></div></div>
+            <div class="manager-actions"><button class="btn-play" type="submit">Save channel</button><button class="btn-info" type="button" id="channel-new">New channel</button></div><div class="form-status" id="channel-status" role="status"></div>
+          </form>
+          <div id="channel-list" class="manager-list"></div>
+          <form id="channel-from-tags-form" class="manager-quick-tools">
+            <h4>Create a channel from labels</h4>
+            <label for="channel-tag-name">Channel name</label><input id="channel-tag-name" class="form-input" maxlength="100" required placeholder="e.g. Superhero watchlist">
+            <label for="channel-tag-source">Labels</label><select id="channel-tag-source" multiple size="5"></select>
+            <label for="channel-tag-match">Include titles with</label><select id="channel-tag-match"><option value="all">All selected labels</option><option value="any">Any selected label</option></select>
+            <button type="submit" class="btn-info">Create channel from labels</button><div id="channel-from-tags-status" class="form-status" role="status"></div>
+          </form>
+        </section>
+      </div>
+    </div>
+    <div
+      class="modal-overlay hidden"
+      id="share-modal"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="share-title"
+    >
+      <div class="modal-content admin-dialog share-dialog">
+        <button class="modal-close" id="share-close" aria-label="Close share">
+          &times;
+        </button>
+
+        <h2 id="share-title">Share this title</h2>
+        <p class="form-description" id="share-target"></p>
+        <form id="share-form" class="admin-form">
+          <div>
+            <label for="share-duration">Link expires after</label
+            ><select id="share-duration" name="duration"></select>
+          </div>
+          <fieldset class="share-permissions">
+            <legend>Permissions</legend>
+            <label class="share-check"
+              ><input type="checkbox" id="share-stream" checked /> Watch in the
+              browser</label
+            >
+            <label class="share-check"
+              ><input type="checkbox" id="share-download" /> Download the
+              original file</label
+            >
+          </fieldset>
+          <div id="share-status" class="form-status" role="status"></div>
+          <button type="submit" id="share-create" class="btn-play">
+            Create private link
+          </button>
+        </form>
+        <div id="share-blocked" class="hidden">
+          <p class="form-description" id="share-blocked-text"></p>
+        </div>
+        <div id="share-result" class="share-result hidden">
+          <label for="share-url">Private link</label>
+          <div class="share-url-row">
+            <input id="share-url" class="form-input" type="text" readonly />
+            <button type="button" id="share-copy" class="btn-play">
+              Copy link
+            </button>
+          </div>
+          <p class="form-description" id="share-result-note"></p>
+          <p id="share-copy-status" class="form-status" role="status"></p>
+          <button type="button" id="share-another" class="btn-info">
+            Create another link
+          </button>
+        </div>
+      </div>
+    </div>
+    <div
+      class="modal-overlay hidden"
+      id="shares-modal"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="shares-title"
+    >
+      <div class="modal-content admin-dialog share-dialog">
+        <button
+          class="modal-close"
+          id="shares-close"
+          aria-label="Close shared links"
+        >
+          &times;
+        </button>
+
+        <h2 id="shares-title">Shared links</h2>
+        <div id="shares-status" class="form-status" role="status"></div>
+        <div id="shares-list" class="shares-list"></div>
+      </div>
+    </div>

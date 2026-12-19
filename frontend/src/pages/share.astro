@@ -1,0 +1,29 @@
+---
+import Shell from "../layouts/Shell.astro";
+import Brand from "../components/Brand.astro";
+import Icon from "../components/Icon.astro";
+import Credit from "../components/Credit.astro";
+---
+<Shell title="{{ title }} — Sanflix" bodyClass="recipient-page" shared>
+  <main class="recipient">
+    <header class="recipient-header"><Brand linked={false} /></header>
+    <Fragment set:html={'{% if available %}'} />
+    <h1>{"{{ title }}"}</h1>
+    <p class="recipient-meta" set:html={"{{ [duration if duration != 'Unknown' else '', size] | select | join(' · ') }}"}></p>
+    <Fragment set:html={'{% if has_art %}'} /><img id="share-art" class="share-art" alt="" /><Fragment set:html={'{% endif %}'} />
+    <Fragment set:html={'{% if allow_stream %}'} />
+    <video id="share-video" controls playsinline preload="metadata"></video>
+    <p id="share-note" class="share-note" role="status"></p>
+    <script is:inline src="/static/vendor/hls.min.js" defer></script>
+    <Fragment set:html={'{% endif %}{% if allow_download %}'} />
+    <a id="share-download" class="btn-play" href="#" download><Icon name="arrow-down-tray" /> Download original file</a>
+    <Fragment set:html={'{% endif %}'} />
+    <p class="muted">Link expires <time id="share-expiry" data-epoch="{{ expires_at }}">{"{{ expires_text }}"}</time>.</p>
+    <script is:inline src="/static/share-page.js" defer></script>
+    <Fragment set:html={'{% else %}'} />
+    <h1>This link is unavailable.</h1>
+    <p>Ask the sender for a new link.</p>
+    <Fragment set:html={'{% endif %}'} />
+    <footer><Credit /></footer>
+  </main>
+</Shell>

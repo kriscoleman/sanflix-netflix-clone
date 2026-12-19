@@ -1,0 +1,95 @@
+---
+import Shell from "../layouts/Shell.astro";
+import Header from "../components/Header.astro";
+import Footer from "../components/Footer.astro";
+import Icon from "../components/Icon.astro";
+import "../styles/experiences.css";
+---
+<Shell title="YouTube — Sanflix" bodyClass="youtube-page">
+  <Header page="youtube" />
+  <main class="experience yt-page" id="content" tabindex="-1">
+    <header class="experience-hero">
+      <div class="experience-symbol"><Icon name="play-circle" /></div>
+      <div><h1>YouTube</h1><p>Search for a video or paste a YouTube link.</p></div>
+    </header>
+      <form class="yt-form" id="yt-form" role="search">
+        <label class="sr-only" for="yt-input"
+          >Search YouTube or paste a link</label
+        >
+        <input
+          id="yt-input"
+          type="text"
+          autocomplete="off"
+          placeholder="Search videos, channels, or courses"
+          data-search="on"
+        />
+        <button class="btn-play" type="submit">
+          <Icon name="magnifying-glass" /> Search
+        </button>
+      </form>
+      <div class="yt-toolbar" id="yt-modes" role="group" aria-label="Search category">
+        <button type="button" data-mode="videos" aria-pressed="true">Videos</button>
+        <button type="button" data-mode="channels" aria-pressed="false">Channels</button>
+        <button type="button" data-mode="playlists" aria-pressed="false">Playlists / courses</button>
+        <label>Language <select id="yt-language"><option value="">Any language</option><option>Tamil</option><option>English</option><option>Hindi</option></select></label>
+      </div>
+      <div class="yt-toolbar" id="yt-topics" role="group" aria-label="Explore a topic">
+        <button type="button" data-query="Mathematics lessons">Mathematics</button>
+        <button type="button" data-query="Science lessons">Science</button>
+        <button type="button" data-query="English speaking lessons">Learn English</button>
+        <button type="button" data-query="Python programming tutorial">Coding</button>
+        <button type="button" data-query="History documentary">History</button>
+        <button type="button" data-query="Competitive exam preparation">Exam preparation</button>
+      </div>
+      <div class="yt-toolbar" id="yt-recent" aria-label="Recent searches"></div>
+      <p class="yt-status" id="yt-status" role="status" aria-live="polite">Choose a topic or search to begin. Videos play only when you select them.</p>
+      <section class="yt-player hidden" id="yt-player" aria-label="Video player">
+        <button class="btn-info" id="yt-player-back" type="button">Back to browsing</button>
+        <label class="yt-quality" for="yt-quality">TV quality
+          <select id="yt-quality">
+            <option value="144">Up to 144p · least data</option>
+            <option value="360" selected>Up to 360p · save data</option>
+            <option value="720">Up to 720p · clearer picture</option>
+          </select>
+        </label>
+        <button class="btn-play" id="yt-load" type="button">Load video · uses internet</button>
+        <div class="yt-frame" id="yt-frame"></div>
+        <div id="yt-timeline" class="yt-timeline hidden">
+          <label for="yt-seek">Lesson position</label>
+          <input id="yt-seek" type="range" min="0" max="1" value="0" step="1" />
+          <span id="yt-time"></span>
+        </div>
+        <div class="yt-player-bar">
+          <strong id="yt-player-title">YouTube video</strong>
+          <button class="btn-info" id="yt-save" type="button">+ Save</button>
+          <button class="btn-info hidden" id="yt-stop" type="button">Stop loading</button>
+          <button class="btn-info hidden" id="yt-next" type="button">Next lesson</button>
+          <label><input type="checkbox" id="yt-autonext" /> Play next automatically</label>
+        </div>
+        <details><summary>Other playback options</summary>
+        <a id="yt-original" target="_blank" rel="noopener noreferrer">Open on YouTube</a>
+        <button class="btn-info" id="yt-official" type="button">Use YouTube player · may show ads</button></details>
+      </section>
+      <section class="yt-section hidden" id="yt-results-section">
+        <div class="yt-toolbar"><button class="btn-info hidden" id="yt-back" type="button">Back</button><h2 class="row-title" id="yt-results-title">Search results</h2></div>
+        <div class="yt-grid" id="yt-results"></div>
+        <button class="btn-info hidden" id="yt-more" type="button">Show more</button>
+      </section>
+      <section class="yt-section">
+        <h2 class="row-title">Saved videos</h2>
+        <p class="muted" id="yt-saved-empty">
+          Saved lesson links appear here, on this device. Watching them still needs internet.
+        </p>
+        <div class="yt-grid" id="yt-saved"></div>
+      </section>
+    <details class="yt-data-note">
+      <summary>Playback and data settings</summary>
+      <p>Sanflix streams public videos through your server. Watching and loading thumbnails both use internet data.</p>
+      <label><input type="checkbox" id="yt-previews" /> Load thumbnail previews</label>
+    </details>
+  </main>
+  <Footer />
+  <script is:inline src="/static/common.js"></script>
+  <script is:inline src="/static/youtube.js"></script>
+  <script is:inline src="/static/tv-navigation.js"></script>
+</Shell>

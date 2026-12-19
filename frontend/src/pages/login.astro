@@ -1,0 +1,26 @@
+---
+import Shell from "../layouts/Shell.astro";
+import Brand from "../components/Brand.astro";
+import Icon from "../components/Icon.astro";
+import Appearance from "../components/Appearance.astro";
+import Credit from "../components/Credit.astro";
+---
+<Shell title="Sign in — Sanflix" bodyClass="auth-page">
+  <main class="auth-layout">
+    <div class="auth-art" aria-hidden="true"></div>
+    <section class="auth-panel">
+      <div class="auth-brand"><Brand /><Appearance iconOnly /></div>
+      <div class="auth-main">
+        <h1>Sign in</h1>
+        <form method="post" class="admin-form">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+          <label for="password">Library password</label>
+          <input id="password" type="password" name="password" required autocomplete="current-password" autofocus />
+          <Fragment set:html={'{% if error %}<p class="form-error" role="alert">{{ error }}</p>{% endif %}'} />
+          <button type="submit" class="btn-play">Sign in <Icon name="arrow-right" /></button>
+        </form>
+      </div>
+      <div class="auth-footer"><Credit /><a href="/interface/classic">Classic interface</a></div>
+    </section>
+  </main>
+</Shell>

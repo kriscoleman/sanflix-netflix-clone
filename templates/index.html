@@ -225,6 +225,7 @@
       <button class="gallery-prev" id="gallery-prev" aria-label="Previous photo">‹</button><img id="gallery-image" alt=""><button class="gallery-next" id="gallery-next" aria-label="Next photo">›</button>
     </div>
     <footer class="footer">
+      {% if modern_ui_available() %}<a href="/interface/modern">Try the new Sanflix</a>{% endif %}
       <a class="logo" href="/">FLI<span>XX</span></a>
       <p>Your library. Your cinema.</p>
       <p class="network-link hidden" id="network-link"></p>

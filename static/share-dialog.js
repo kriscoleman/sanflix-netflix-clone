@@ -5,6 +5,7 @@
     const $ = (id) => document.getElementById(id);
     const modal = $("share-modal");
     if (!modal) return;
+    const modern = document.body.classList.contains("modern-ui");
     const manage = $("shares-modal");
     let target = null,
       returnFocus = null;
@@ -49,11 +50,13 @@
       if (!item) return;
       target = item;
       resetForm();
+      $("share-create").disabled = true;
       show($("share-blocked"), false);
       $("share-target").textContent = [item.show, item.display_title || item.title].filter(Boolean).join(" — ");
       openPanel(modal, "share-close");
       try {
         const policy = await requestJSON("/api/shares/me");
+        if (target !== item) return;
         const select = $("share-duration");
         select.replaceChildren(
           ...policy.durations.map((option) => {
@@ -64,10 +67,12 @@
           }),
         );
         select.value = policy.default;
+        $("share-create").disabled = !policy.can_create;
         if (!policy.can_create) {
           show($("share-form"), false);
-          $("share-blocked-text").textContent =
-            "Creating private links needs admin sign-in. Use Manage library in the footer, then try again.";
+          $("share-blocked-text").textContent = modern
+            ? "This server limits link creation to administrators."
+            : "Creating private links needs admin sign-in. Use Manage library in the footer, then try again.";
           show($("share-blocked"), true);
         }
       } catch (error) {
@@ -118,7 +123,7 @@
       $("share-copy-status").textContent = ok ? "Link copied." : "Copy failed. Select the link and copy it manually.";
     });
     $("share-another").addEventListener("click", resetForm);
-    $("share-signin").addEventListener("click", () => {
+    $("share-signin")?.addEventListener("click", () => {
       closePanel(modal);
       const link = $("admin-login-link");
       if (link) link.click();

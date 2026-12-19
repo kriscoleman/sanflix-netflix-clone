@@ -18,7 +18,8 @@ import time
 from collections import deque
 from contextlib import closing
 
-from flask import Blueprint, abort, current_app, jsonify, make_response, render_template, request, send_from_directory, session
+from flask import Blueprint, abort, current_app, jsonify, make_response, request, send_from_directory, session
+import modern_ui
 from itsdangerous import BadSignature, URLSafeSerializer
 from werkzeug.exceptions import HTTPException
 
@@ -234,7 +235,8 @@ def _private(response, *, page=False):
     if page:
         response.headers['Content-Security-Policy'] = (
             "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; media-src 'self' blob:; "
-            "connect-src 'self'; worker-src 'self' blob:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'")
+            "connect-src 'self'; worker-src 'self' blob:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+            + ("; font-src 'self'" if modern_ui.modern_enabled() else ""))
     return response
 
 
@@ -372,7 +374,7 @@ def revoke(share_id):
 # ---------------------------------------------------------------- recipient routes (token only)
 
 def _unavailable():
-    return _private(render_template('share.html', available=False), page=True), 404
+    return _private(modern_ui.render_page('share', available=False, title='Link unavailable'), page=True), 404
 
 
 @bp.get('/s/<token>')
@@ -383,8 +385,8 @@ def share_page(token):
     except HTTPException:
         return _unavailable()
     record_access(db_path(), row['id'])
-    return _private(render_template(
-        'share.html', available=True, title=_display_title(item), duration=item.get('duration'),
+    return _private(modern_ui.render_page(
+        'share', available=True, title=_display_title(item), duration=item.get('duration'),
         size=item.get('size'), expires_at=row['expires_at'],
         expires_text=time.strftime('on %Y-%m-%d %H:%M UTC', time.gmtime(row['expires_at'])),
         allow_stream=bool(row['allow_stream']),

@@ -23,7 +23,7 @@ import urllib.error
 import urllib.request
 from urllib.parse import urlencode, urlsplit
 
-from flask import Flask, Response, abort, jsonify, redirect, render_template, request, send_file, send_from_directory, session
+from flask import Flask, Response, abort, jsonify, redirect, request, send_file, send_from_directory, session
 from flask.sessions import SecureCookieSessionInterface
 from werkzeug.exceptions import HTTPException
 from werkzeug.security import check_password_hash, generate_password_hash
@@ -35,6 +35,7 @@ import catalog_store
 import media_file_service
 import media_library_service
 import metadata_service
+import modern_ui
 import security_config
 import youtube_stream
 import youtube_catalog
@@ -83,6 +84,7 @@ app.config.update(
 )
 _dev_generated = dict(_settings.generated)
 del _settings
+modern_ui.init_app(app)
 _library_cache = {'data': None, 'mtime': None, 'etag': None}
 _library_lock = threading.Lock()
 _codec_cache = {}
@@ -265,7 +267,7 @@ def protect_requests():
         expected = session.get('csrf_token', '')
         if not expected or not secrets.compare_digest(str(supplied), expected):
             return jsonify(error='Your session expired. Reload this page and try again.'), 403
-    if request.endpoint in {'static', 'login', 'admin_login'} or request.endpoint in localgram.PUBLIC_ENDPOINTS:
+    if request.endpoint in {'static', 'login', 'admin_login', 'frontend_asset', 'switch_interface'} or request.endpoint in localgram.PUBLIC_ENDPOINTS:
         return None
     if session.get('viewer') or session.get('admin') or is_trusted_local_browser():
         return None
@@ -278,7 +280,7 @@ def response_headers(response):
     response.headers['X-Content-Type-Options'] = 'nosniff'
     response.headers.setdefault('Referrer-Policy', 'same-origin')
     response.headers['X-Frame-Options'] = 'SAMEORIGIN'
-    if request.endpoint != 'static':
+    if request.endpoint not in {'static', 'frontend_asset'}:
         # Do not leak authenticated content through shared proxy caches.
         current = response.headers.get('Cache-Control', 'no-cache').replace('public', 'private')
         response.headers['Cache-Control'] = current if 'private' in current else 'private, ' + current
@@ -310,7 +312,7 @@ def login():
             target = request.args.get('next', '/')
             return redirect(target if target.startswith('/') and not target.startswith('//') and '\\' not in target else '/')
         error = 'Incorrect password. Please try again.'
-    return render_template('login.html', error=error), 401 if error else 200
+    return modern_ui.render_page('login', error=error), 401 if error else 200
 
 @app.post('/api/admin/login')
 def admin_login():
@@ -392,7 +394,7 @@ def gzip_response(response):
 
 @app.get('/')
 def index():
-    return render_template('index.html')
+    return modern_ui.render_page('index')
 
 @app.get('/player/<media_id>')
 def player(media_id):
@@ -402,7 +404,7 @@ def player(media_id):
     if (not return_to.startswith('/') or return_to.startswith('//') or parsed_return.scheme or
             parsed_return.netloc or '\\' in return_to or any(ord(char) < 32 for char in return_to)):
         return_to = '/'
-    return render_template('player.html', media_id=media_id, return_to=return_to)
+    return modern_ui.render_page('player', media_id=media_id, return_to=return_to)
 
 @app.get('/api/network')
 def api_network():
@@ -422,7 +424,7 @@ def youtube_api_key():
 
 @app.get('/youtube')
 def youtube_page():
-    return render_template('youtube.html', search_enabled=True)
+    return modern_ui.render_page('youtube', search_enabled=True)
 
 
 # The Hub plays files chosen on the visitor's own device and, only when the owner shares them, sends
@@ -433,8 +435,8 @@ HUB_CSP = ("default-src 'none'; script-src 'self'; style-src 'self'; img-src 'se
 
 @app.get('/hub')
 def hub_page():
-    response = app.make_response(render_template('hub.html'))
-    response.headers['Content-Security-Policy'] = HUB_CSP
+    response = app.make_response(modern_ui.render_page('hub'))
+    response.headers['Content-Security-Policy'] = HUB_CSP + ("; font-src 'self'" if modern_ui.modern_enabled() else "")
     return response
 
 @app.get('/tv')

@@ -1,0 +1,151 @@
+---
+import Shell from "../layouts/Shell.astro";
+import Header from "../components/Header.astro";
+import Footer from "../components/Footer.astro";
+import Icon from "../components/Icon.astro";
+import "../styles/experiences.css";
+---
+<Shell title="Hub — Sanflix" bodyClass="hub-body">
+  <Header page="hub" />
+  <main class="experience hub-page" id="content" tabindex="-1">
+    <header class="experience-hero">
+      <div class="experience-symbol"><Icon name="device-phone-mobile" /></div>
+      <div><h1>Hub</h1><p>Play local files and share with friends.</p></div>
+    </header>
+      <div class="hub-modes" role="tablist" aria-label="Hub area">
+        <button type="button" role="tab" id="hub-mode-mine" data-mode="mine" aria-selected="true">My Media</button>
+        <button type="button" role="tab" id="hub-mode-friends" data-mode="friends" aria-selected="false">Friends' Media <span class="hub-count" id="hub-friends-count">0</span></button>
+      </div>
+      <div id="hub-requests" class="hub-requests" aria-live="polite"></div>
+
+    <div id="hub-local">
+      <div class="hub-head">
+        <p class="hub-privacy">Files you add stay on this device until you share them.</p>
+        <button type="button" class="btn-play hub-add-trigger hub-add-top"><Icon name="plus" /> Add media</button>
+      </div>
+      <p id="hub-notice" class="hub-notice" role="status" aria-live="polite" hidden></p>
+
+      <section id="hub-empty" class="hub-empty" aria-labelledby="hub-empty-title">
+        <Icon name="device-phone-mobile" />
+        <h2 id="hub-empty-title">No media added</h2>
+        <p>
+          Add files or a folder. This list clears when you leave the page.
+        </p>
+        <button type="button" class="btn-play hub-add-trigger hub-add-big">
+          <Icon name="plus" />
+          Add Media
+        </button>
+      </section>
+
+      <section id="hub-browser" class="hub-browser" hidden>
+        <div class="hub-toolbar">
+          <div class="hub-chips">
+          <div class="hub-filters" role="group" aria-label="Filter by type">
+            <button type="button" class="hub-filter active" data-filter="all" aria-pressed="true">All <span class="hub-count" data-count="all">0</span></button>
+            <button type="button" class="hub-filter" data-filter="video" aria-pressed="false">Videos <span class="hub-count" data-count="video">0</span></button>
+            <button type="button" class="hub-filter" data-filter="image" aria-pressed="false">Photos <span class="hub-count" data-count="image">0</span></button>
+            <button type="button" class="hub-filter" data-filter="audio" aria-pressed="false">Audio <span class="hub-count" data-count="audio">0</span></button>
+          </div>
+          </div>
+          <label class="hub-search">
+            <span class="sr-only">Search by file or folder name</span>
+            <input id="hub-search" type="search" placeholder="Search file or folder name" autocomplete="off" />
+          </label>
+          <button type="button" id="hub-clear" class="btn-info hub-clear">Clear all</button>
+          <button type="button" id="hub-share-selected" class="btn-play hub-share-selected" hidden>Share <span id="hub-selected-count">0</span> selected to Hub</button>
+        </div>
+        <p id="hub-noresults" class="hub-noresults" role="status" hidden>
+          Nothing matches. Try another search or filter.
+        </p>
+        <div id="hub-library" class="hub-grid" aria-label="Media library"></div>
+      </section>
+      </div>
+
+      <section id="hub-friends" class="hub-friends" aria-label="Friends' media" hidden>
+        <div class="hub-room-head">
+          <p class="muted hub-privacy">
+            Items friends choose to share appear here. Files go <strong>device to device</strong>
+            and are never uploaded to Sanflix. Anything you share can be played or downloaded by the
+            friends here without asking you again; use Stop sharing to take it back. Keep this page
+            open and your device awake while sharing.
+          </p>
+          <div class="hub-identity">
+            Sharing as <strong id="room-name">…</strong> <span id="room-tag" class="room-tag"></span>
+            <button type="button" id="room-rename" class="btn-info">Change name</button>
+            <span id="room-rename-box" class="room-rename-box" hidden>
+              <input id="room-name-input" type="text" maxlength="32" autocomplete="off" aria-label="Display name" />
+              <button type="button" id="room-name-save" class="btn-play">Save</button>
+            </span>
+          </div>
+        </div>
+        <p id="room-notice" class="hub-notice" role="status" aria-live="polite" hidden></p>
+        <div class="hub-toolbar">
+          <div class="hub-chips">
+            <div class="hub-filters" role="group" aria-label="Filter shared items by type">
+              <button type="button" class="hub-filter room-filter active" data-filter="all" aria-pressed="true">All</button>
+              <button type="button" class="hub-filter room-filter" data-filter="video" aria-pressed="false">Videos</button>
+              <button type="button" class="hub-filter room-filter" data-filter="image" aria-pressed="false">Photos</button>
+              <button type="button" class="hub-filter room-filter" data-filter="audio" aria-pressed="false">Audio</button>
+            </div>
+          </div>
+          <label class="hub-search">
+            <span class="sr-only">Search shared items by file or sender</span>
+            <input id="room-search" type="search" placeholder="Search file or sender" autocomplete="off" />
+          </label>
+          <span id="room-online" class="room-online" role="status"></span>
+        </div>
+        <section id="room-empty" class="hub-empty room-empty">
+          <h2>No shared media</h2>
+          <p>To share a file, select it under My Media.</p>
+        </section>
+        <div id="room-feed" class="room-feed" aria-label="Shared media" hidden></div>
+      </section>
+  </main>
+  <Footer />
+    <div class="hub-viewer" id="hub-viewer" role="dialog" aria-modal="true" aria-label="Media player" hidden>
+      <div class="hub-viewer-box">
+        <button type="button" class="hub-viewer-close" id="hub-viewer-close" aria-label="Close player">&times;</button>
+        <div class="hub-stage" id="hub-viewer-stage"></div>
+        <div class="hub-viewer-bar">
+          <div class="hub-viewer-info" id="hub-viewer-info"></div>
+          <div class="hub-viewer-actions" id="hub-viewer-actions"></div>
+          <div class="hub-viewer-nav">
+            <button type="button" class="btn-info" id="hub-viewer-prev" aria-label="Previous item">&lsaquo; Prev</button>
+            <button type="button" class="btn-info" id="hub-viewer-next" aria-label="Next item">Next &rsaquo;</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <button type="button" class="hub-fab hub-add-trigger" aria-label="Add Media" id="hub-fab" hidden>
+      <Icon name="plus" />
+      <span>Add Media</span>
+    </button>
+
+    <div class="hub-dialog-backdrop" id="hub-dialog" role="dialog" aria-modal="true" aria-labelledby="hub-dialog-title" hidden>
+      <div class="hub-dialog">
+        <button type="button" class="modal-close" id="hub-dialog-close" aria-label="Close">&times;</button>
+        <h2 id="hub-dialog-title">Add media</h2>
+        <p class="hub-dialog-note">
+          Files stay on this device. Nothing is uploaded or shared.
+        </p>
+        <button type="button" class="hub-choice" id="hub-pick-files">
+          <strong>Select Files</strong>
+          <span>Choose several videos, photos or audio files.</span>
+        </button>
+        <button type="button" class="hub-choice" id="hub-pick-folder">
+          <strong>Select Folder</strong>
+          <span>Add every supported file inside a folder.</span>
+        </button>
+        <p class="hub-dialog-help" id="hub-folder-help"></p>
+      </div>
+    </div>
+
+    <input type="file" id="hub-input-files" multiple hidden
+      accept="video/*,image/*,audio/*,.mkv,.avi,.wmv,.flv,.mov,.m4v,.3gp,.ts,.heic,.heif,.avif,.flac,.opus,.m4a,.aac,.wma" />
+    <input type="file" id="hub-input-folder" multiple hidden webkitdirectory />
+
+  <script is:inline src="/static/hub.js"></script>
+  <script is:inline src="/static/hub-transfer.js"></script>
+  <script is:inline src="/static/hub-room.js"></script>
+</Shell>

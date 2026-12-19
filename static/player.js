@@ -338,6 +338,8 @@
 
                 // HLS button
                 document.getElementById('btn-hls').addEventListener('click', openHLSPanel);
+                const hlsCloseButton = document.getElementById('btn-hls-cancel');
+                if (hlsCloseButton && !hlsCloseButton.onclick) hlsCloseButton.onclick = closeHLSPanel;
 
                 // Back
                 document.getElementById('btn-back').addEventListener('click', backToLibrary);

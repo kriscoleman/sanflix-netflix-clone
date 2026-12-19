@@ -1,0 +1,73 @@
+---
+import Brand from "./Brand.astro";
+import Icon from "./Icon.astro";
+import LibraryFilters from "./LibraryFilters.astro";
+import Appearance from "./Appearance.astro";
+
+const { page = "browse" } = Astro.props;
+const browse = page === "browse";
+const tabs = [
+  { key: "all", label: "Home", icon: "home" },
+  { key: "movie", label: "Movies", icon: "film" },
+  { key: "series", label: "Series", icon: "tv" },
+  { key: "favorites", label: "My List", icon: "bookmark" },
+];
+const library = [
+  { key: "music", label: "Music", icon: "musical-note" },
+  { key: "video", label: "Videos", icon: "video-camera" },
+  { key: "photo", label: "Photos", icon: "photo" },
+  { key: "channels", label: "Channels", icon: "rectangle-stack" },
+  { key: "hub", label: "Collections", icon: "folder" },
+];
+const tools = [
+  { key: "youtube", href: "/youtube", label: "YouTube", icon: "play-circle" },
+  { key: "hub-page", href: "/hub", label: "Hub", icon: "device-phone-mobile" },
+];
+---
+<a class="skip-link" href="#content">Skip to content</a>
+<header class="site-header" id="navbar">
+  <div class="site-header-inner">
+    <Brand />
+    <nav class="primary-nav" aria-label="Main navigation">
+      {tabs.map(({ key, label }) => <a class="nav-link" data-filter={browse ? key : undefined} href={key === "all" ? "/" : `/#${key}`}><span>{label}</span></a>)}
+      {tools.map(({ key, href, label }) => <a class:list={["nav-link", href === `/${page}` && "active"]} data-tab-key={browse ? key : undefined} href={href} aria-current={href === `/${page}` ? "page" : undefined}><span>{label}</span></a>)}
+    </nav>
+    <div class="header-actions">
+      {browse && <div class="search-container" id="search-container">
+        <button type="button" class="icon-button search-toggle" id="search-toggle" aria-label="Search library" aria-expanded="false" aria-controls="search-input"><Icon name="magnifying-glass" /></button>
+        <div class="search-field">
+          <input type="search" id="search-input" aria-label="Search library" placeholder="Titles, people, genres" autocomplete="off" />
+          <button type="button" class="icon-button search-clear" id="search-clear" aria-label="Clear search"><Icon name="x-mark" /></button>
+        </div>
+      </div>}
+      {browse && <LibraryFilters />}
+      <details class="account-menu" data-menu>
+        <summary class="icon-button" aria-label="Library menu" title="Library menu"><Icon name="ellipsis-horizontal" /></summary>
+        <div class="menu-panel">
+          <nav aria-label="Explore more">
+            {library.map(({ key, label, icon }) => <a href={`/#${key}`} class="menu-item nav-link" data-filter={browse ? key : undefined}><Icon name={icon} /><span>{label}</span></a>)}
+            {tools.map(({ key, href, label, icon }) => <a href={href} class="menu-item nav-link menu-mobile-link" data-tab-key={browse ? key : undefined}><Icon name={icon} /><span>{label}</span></a>)}
+          </nav>
+          <div class="menu-divider"></div>
+          {browse ? <Fragment>
+            <button class="menu-item" id="admin-login-link" type="button"><Icon name="cog-6-tooth" /><span>Manage library</span></button>
+            <button class="menu-item" id="tab-settings-button" type="button"><Icon name="adjustments-horizontal" /><span>Configure tabs</span></button>
+          </Fragment> : <a class="menu-item" href="/"><Icon name="home" /><span>Library home</span></a>}
+          <Appearance />
+          <a class="menu-item" href="/interface/classic"><Icon name="arrow-uturn-left" /><span>Classic interface</span></a>
+          <Fragment set:html={'{% if session.get("viewer") or session.get("admin") %}'} />
+          <form method="post" action="/logout">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+            <button class="menu-item" type="submit"><Icon name="arrow-right-on-rectangle" /><span>Sign out</span></button>
+          </form>
+          <Fragment set:html={'{% endif %}'} />
+        </div>
+      </details>
+    </div>
+  </div>
+</header>
+<nav class="bottom-nav" aria-label="Mobile navigation">
+  {tabs.map(({ key, label, icon }) => <a class="nav-link" data-filter={browse ? key : undefined} href={key === "all" ? "/" : `/#${key}`}><Icon name={icon} /><span>{label}</span></a>)}
+  {browse && <button type="button" class="nav-link" id="mobile-search"><Icon name="magnifying-glass" /><span>Search</span></button>}
+</nav>
+<script is:inline src="/static/modern-header.js" defer></script>

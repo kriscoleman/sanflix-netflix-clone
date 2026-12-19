@@ -1,0 +1,71 @@
+"""The built frontend must fit Flask's existing routes and template context."""
+
+import re
+import unittest
+from unittest.mock import patch
+
+import sanflix_test_env  # noqa: F401
+import app
+import modern_ui
+
+
+@unittest.skipUnless(modern_ui.available(), "Build the Astro frontend with bun run build:ui.")
+class ModernUiTests(unittest.TestCase):
+    def setUp(self):
+        settings = patch.dict(app.app.config, SANFLIX_UI="modern", TESTING=True, LOCAL_BYPASS=True)
+        settings.start()
+        self.addCleanup(settings.stop)
+        self.client = app.app.test_client()
+
+    def test_routes_render_and_load_built_assets(self):
+        for path in ("/", "/login", "/youtube", "/hub"):
+            with self.subTest(path=path):
+                response = self.client.get(path)
+                self.assertEqual(response.status_code, 200)
+                html = response.get_data(as_text=True)
+                self.assertIn("modern-ui", html)
+                self.assertNotIn("{{", html)
+                assets = re.findall(r'href="(/ui-assets/[^"]+)"', html)
+                self.assertTrue(assets)
+                for url in assets:
+                    with self.client.get(url) as asset:
+                        self.assertEqual(asset.status_code, 200)
+        hub_csp = self.client.get("/hub").headers["Content-Security-Policy"]
+        self.assertIn("connect-src 'self'", hub_csp)
+        self.assertIn("font-src 'self'", hub_csp)
+        self.assertNotIn("unsafe-inline", hub_csp)
+
+    def test_interface_switch_preserves_the_session(self):
+        self.client.get("/")
+        with self.client.session_transaction() as session:
+            token = session["csrf_token"]
+        classic = self.client.get("/interface/classic", follow_redirects=True)
+        self.assertNotIn(b'class="modern-ui', classic.data)
+        modern = self.client.get("/interface/modern", follow_redirects=True)
+        self.assertIn(b'class="modern-ui', modern.data)
+        with self.client.session_transaction() as session:
+            self.assertEqual(session["csrf_token"], token)
+
+    def test_player_retains_flask_config_and_escapes_return_url(self):
+        with patch.object(app, "find_item", return_value={}):
+            response = self.client.get("/player/example", query_string={"return_to": '/?q="<demo>"'})
+        self.assertEqual(response.status_code, 200)
+        self.assertIn(b'data-media-id="example"', response.data)
+        self.assertIn(b'data-return-to="/?q=&#34;&lt;demo&gt;&#34;"', response.data)
+
+    def test_public_share_templates_are_safe_and_do_not_need_a_session(self):
+        with patch.dict(app.app.config, LOCAL_BYPASS=False):
+            response = self.client.get("/s/unavailable")
+            self.assertEqual(response.status_code, 404)
+            self.assertIn(b"This link is unavailable", response.data)
+            self.assertEqual(response.headers["Referrer-Policy"], "no-referrer")
+            with app.app.test_request_context("/s/example"):
+                html = modern_ui.render_page(
+                    "share", available=True, title="<Example>", duration="1 min",
+                    size="2 MB", expires_at=1000000000, expires_text="soon",
+                    has_art=False, allow_stream=True, allow_download=False,
+                )
+            self.assertIn("&lt;Example&gt;", html)
+            self.assertIn("1 min · 2 MB", html)
+            self.assertIn('id="share-video"', html)
+            self.assertNotIn('id="share-download"', html)
