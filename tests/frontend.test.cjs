@@ -117,6 +117,7 @@ async function environment({audioTracks = [], savedAudio, strategy = 'direct', a
     context.window = context;
     vm.createContext(context);
     vm.runInContext(source('common.js'), context);
+    vm.runInContext(source('title-actions.js'), context);
     vm.runInContext(source(main ? 'script.js' : 'player.js'), context);
     if (main) await document.fire('DOMContentLoaded');
     await new Promise(resolve => setImmediate(resolve));

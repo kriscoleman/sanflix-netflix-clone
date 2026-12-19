@@ -1,4 +1,4 @@
-/* A selected feature stays on screen while another thumbnail previews on hover. */
+/* Keep one muted preview active in the featured area or title details. */
 (function (root) {
   "use strict";
 
@@ -52,12 +52,10 @@
 
   function create(hero, toggle) {
     const motion = root.matchMedia("(prefers-reduced-motion: reduce)");
-    const hover = root.matchMedia("(any-hover: hover) and (any-pointer: fine)");
     const preference = "sanflix_autoplay_previews";
     const unavailable = new Set();
     const primary = createClip(unavailable);
-    const thumbnail = createClip(unavailable);
-    let heroItem = null, pinned = false, detail = null, hovered = null;
+    let heroItem = null, selected = false, detail = null;
     let heroVisible = false, detailVisible = false, paused = false;
 
     function enabled() {
@@ -67,24 +65,14 @@
 
     function stop() {
       primary.stop();
-      thumbnail.stop();
     }
 
     function update() {
       if (paused || !enabled() || document.hidden) return stop();
       const feature = heroVisible && !hero.closest(".hidden, [hidden]") && heroItem
         ? { target: hero, item: heroItem } : null;
-      const card = hovered?.target.isConnected && hover.matches ? hovered : null;
-      if (detail) {
-        primary.show(detailVisible ? detail : null, 180);
-        thumbnail.stop();
-      } else if (pinned) {
-        primary.show(feature, 180);
-        thumbnail.show(card?.item.id === heroItem?.id ? null : card, 400);
-      } else {
-        primary.show(card || feature, card ? 400 : 650);
-        thumbnail.stop();
-      }
+      const candidate = detail ? (detailVisible ? detail : null) : feature;
+      primary.show(candidate, detail || selected ? 180 : 650);
     }
 
     function syncPreference() {
@@ -97,7 +85,6 @@
       syncPreference();
     });
     motion.addEventListener("change", syncPreference);
-    hover.addEventListener("change", update);
     document.addEventListener("visibilitychange", update);
     root.addEventListener("pagehide", stop);
     root.addEventListener("pageshow", update);
@@ -121,14 +108,12 @@
     syncPreference();
 
     return {
-      feature(item, selected = false) {
+      feature(item, hovered = false) {
         heroItem = root.SanflixQueue.isVideo(item) ? item : null;
-        pinned = selected;
-        if (!hovered?.target.isConnected) hovered = null;
+        selected = hovered;
         update();
       },
       detail(target, item) {
-        hovered = null;
         if (target !== detail?.target) {
           if (detail) observer?.unobserve(detail.target);
           if (target) observer?.observe(target);
@@ -136,19 +121,6 @@
         }
         detail = target ? { target, item: root.SanflixQueue.isVideo(item) ? item : null } : null;
         update();
-      },
-      card(target, item) {
-        if (!root.SanflixQueue.isVideo(item)) return;
-        target.addEventListener("pointerenter", event => {
-          if (event.pointerType !== "mouse" || !hover.matches) return;
-          hovered = { target, item };
-          update();
-        });
-        target.addEventListener("pointerleave", () => {
-          if (hovered?.target !== target) return;
-          hovered = null;
-          update();
-        });
       },
       suspend(value) {
         paused = value;

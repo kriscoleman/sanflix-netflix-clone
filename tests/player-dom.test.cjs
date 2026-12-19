@@ -31,7 +31,7 @@ test('real player exposes a labelled audio selector and treats track metadata as
         };
         return {ok: true, json: async () => data};
     };
-    for (const script of ['common.js', 'player.js']) w.eval(fs.readFileSync(path.join(root, 'static', script), 'utf8'));
+    for (const script of ['common.js', 'title-actions.js', 'player.js']) w.eval(fs.readFileSync(path.join(root, 'static', script), 'utf8'));
     await flush();
     const select = d.getElementById('audio-track');
     assert.equal(select.labels[0].textContent.trim().startsWith('Audio'), true);

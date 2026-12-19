@@ -52,6 +52,19 @@
 .controls-top .ctrl-btn {
   background: #242221d4;
 }
+.player-title-action {
+  display: inline-flex;
+  flex: none;
+  width: auto;
+  gap: 0.35rem;
+  padding-inline: 0.65rem;
+  font-size: 0.83rem;
+  white-space: nowrap;
+}
+.player-title-action[aria-pressed="true"],
+.player-title-action[aria-expanded="true"] { border-color: var(--accent); }
+#btn-player-save:not([aria-pressed="true"]) .save-check,
+#btn-player-save[aria-pressed="true"] .save-plus { display: none; }
 .now-playing {
   min-width: 0;
   margin-right: auto;
@@ -480,6 +493,8 @@
   .audio-control select {
     max-width: 7rem;
   }
+  .player-title-action { padding-inline: 0; justify-content: center; }
+  .player-title-action span { display: none; }
 }
 
 #pip-library {

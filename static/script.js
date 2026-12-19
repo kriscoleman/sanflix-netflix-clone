@@ -15,6 +15,7 @@
   const $ = (id) => document.getElementById(id);
   const modern = document.body.classList.contains("modern-ui");
   const queue = window.SanflixQueue;
+  const titleActions = window.SanflixTitleActions;
   let browseQueue = [], previews, featuredChannel, lastSpotlight;
   let previewSelection = null, previewTitles = [];
   const gridSelector = "[data-carousel-key], .card-slider, .card-grid";
@@ -38,7 +39,6 @@
   let failed = false,
     modalItem = null,
     returnFocus = null,
-    closeDestinationPicker,
     toastTimer;
   const browseReturnKey = "sanflix_browse_return_v1";
   let pendingBrowseRestore = null;
@@ -98,7 +98,7 @@
     const ids = new Set(episodes(item).map(episode => episode.id));
     return items.filter(entry => ids.has(entry.id));
   }
-  function myListName() { try { return JSON.parse(localStorage.getItem("sanflix_tab_names_v1") || "{}").favorites || "My List"; } catch (_) { return "My List"; } }
+  function myListName() { return titleActions.listName(); }
   function play(item, items = browseQueue, shuffled = false) {
     if (queue && isPhoto(item)) {
       openGallery(photoAlbum(item), item.id);
@@ -287,157 +287,34 @@
   function openDestinationPicker(item, anchor) {
     const trigger = anchor;
     const origin = anchor.closest(gridSelector);
-    const wasOpen = anchor.getAttribute("aria-expanded") === "true";
-    closeDestinationPicker?.(false);
+    const wasOpen = titleActions.isOpen(anchor);
+    titleActions.close(false);
     if (wasOpen) return;
-    const ids = [...new Set(episodes(item).map(ep => ep.id))];
     if (!saved(item)) {
       setSaved(item, true);
       render();
-      if (modalItem) updateModalFavorite();
+      updateModalFavorite();
       notify(`Added to ${myListName()}`);
     }
-    if (!anchor.isConnected) anchor = cardControl(anchor, ".card-fav", origin);
+    const fallbackFocus = () => cardControl(trigger, ".card-fav", origin) || $("content");
+    if (!anchor.isConnected) anchor = cardControl(trigger, ".card-fav", origin);
     if (!anchor) return;
-
-    const picker = document.createElement("section");
-    picker.className = "destination-picker";
-    picker.setAttribute("role", "dialog");
-    picker.setAttribute("aria-label", "Save to lists and channels");
-    picker.innerHTML = `<header><strong>Save to</strong><button class="text-button destination-done" type="button">Done</button></header>
-      <input class="form-input destination-search" type="search" placeholder="Find a channel" aria-label="Find a channel">
-      <div class="destination-options"></div>
-      <button class="destination-create" type="button">${modern ? icon("plus") : "＋"} New channel</button>
-      <form class="destination-form hidden"><input class="form-input" type="text" aria-label="Channel name" placeholder="Channel name" maxlength="100" required><button class="btn-info" type="submit">Create</button><button type="button" class="text-button destination-cancel">Cancel</button></form>
-      <p class="destination-status" role="status"></p>`;
-    document.body.appendChild(picker);
-    anchor.setAttribute("aria-expanded", "true");
-    const search = picker.querySelector(".destination-search");
-    const choices = picker.querySelector(".destination-options");
-    const form = picker.querySelector(".destination-form");
-    const create = picker.querySelector(".destination-create");
-    const status = picker.querySelector(".destination-status");
-    const pending = new Set();
-    let dirty = false;
-    const position = () => {
-      const rect = anchor.getBoundingClientRect();
-      const above = rect.top - picker.offsetHeight - 8;
-      const below = rect.bottom + 8;
-      picker.style.left = `${Math.max(8, Math.min(rect.left, innerWidth - picker.offsetWidth - 8))}px`;
-      const top = below + picker.offsetHeight <= innerHeight ? below : above;
-      picker.style.top = `${Math.max(8, Math.min(top, innerHeight - picker.offsetHeight - 8))}px`;
-    };
-    const renderChoices = () => {
-      const query = search.value.trim().toLocaleLowerCase();
-      const filtered = channels.filter(channel => channel.visible && channel.name.toLocaleLowerCase().includes(query));
-      choices.innerHTML = `<label><input type="checkbox" data-destination="my-list" ${saved(item) ? "checked" : ""}><span>${esc(myListName())}</span><small>Personal</small></label>` +
-        filtered.map(channel => `<label><input type="checkbox" data-destination="${esc(channel.id)}"><span>${esc(channel.name)}</span></label>`).join("") +
-        (query && !filtered.length ? '<p class="muted destination-empty">No matching channels.</p>' : "");
-      for (const input of choices.querySelectorAll('[data-destination]:not([data-destination="my-list"])')) {
-        const channel = channels.find(entry => entry.id === input.dataset.destination);
-        const selected = ids.filter(id => channel.items?.includes(id)).length;
-        input.checked = selected === ids.length;
-        input.indeterminate = selected > 0 && selected < ids.length;
-        input.disabled = pending.has(channel.id);
-      }
-      position();
-    };
-    const refresh = () => {
-      populateDiscoveryFilters();
-      render();
-      if (modern && modalItem) renderDetailChannels(modalItem);
-    };
-    const changed = () => {
-      if (picker.isConnected) dirty = true;
-      else refresh();
-    };
-    search.addEventListener("input", renderChoices);
-    choices.addEventListener("change", async event => {
-      const input = event.target;
-      const id = input.dataset.destination;
-      if (id === "my-list") {
-        setSaved(item, input.checked);
-        if (modalItem) updateModalFavorite();
-        changed();
-        return;
-      }
-      const channel = channels.find(entry => entry.id === id);
-      if (!channel || pending.has(id)) return;
-      pending.add(id);
-      input.disabled = true;
-      status.textContent = "";
-      try {
-        const result = await requestJSON(`/api/admin/channels/${encodeURIComponent(id)}/items`, {
-          method: "PATCH", body: { item_ids: ids, mode: input.checked ? "add" : "remove" },
-        });
-        const updated = channels.find(entry => entry.id === id);
-        if (updated) updated.items = result.items;
-        changed();
-      } catch (error) {
-        status.textContent = error.message;
-      } finally {
-        pending.delete(id);
-        if (picker.isConnected) {
-          const focused = document.activeElement;
-          renderChoices();
-          if (focused === input || focused === document.body)
-            [...choices.querySelectorAll("input")].find(option => option.dataset.destination === id)?.focus({ preventScroll: true });
-        }
-      }
+    titleActions.openDestinations(anchor, {
+      trigger, fallbackFocus, ids: [...new Set(episodes(item).map(episode => episode.id))],
+      getChannels: () => channels,
+      getSaved: () => saved(item),
+      setSaved(value) {
+        setSaved(item, value);
+        updateModalFavorite();
+        if (modern) renderHero();
+      },
+      onNotice: notify,
+      onChanged() {
+        populateDiscoveryFilters();
+        render();
+        if (modern && modalItem) renderDetailChannels(modalItem);
+      },
     });
-    const showCreate = show => {
-      create.classList.toggle("hidden", show);
-      form.classList.toggle("hidden", !show);
-      position();
-      (show ? form.elements[0] : create).focus({ preventScroll: true });
-    };
-    create.onclick = () => { form.elements[0].value = search.value.trim(); showCreate(true); };
-    picker.querySelector(".destination-cancel").onclick = () => showCreate(false);
-    form.onsubmit = async event => {
-      event.preventDefault();
-      const name = form.elements[0].value.trim();
-      const submit = form.querySelector('[type="submit"]');
-      if (!name || submit.disabled) return;
-      submit.disabled = true;
-      status.textContent = "";
-      try {
-        const channel = await requestJSON("/api/admin/channels", { method: "POST", body: { name, visible: true, item_ids: ids } });
-        channels.push(channel);
-        channels.sort((a, b) => a.name.localeCompare(b.name));
-        changed();
-        notify(`Created ${channel.name}`);
-        if (picker.isConnected) {
-          search.value = "";
-          showCreate(false);
-          renderChoices();
-          [...choices.querySelectorAll("input")].find(option => option.dataset.destination === channel.id)?.focus({ preventScroll: true });
-        }
-      } catch (error) {
-        status.textContent = error.message;
-        position();
-      } finally {
-        submit.disabled = false;
-      }
-    };
-    const outside = (event) => {
-      if (!event.composedPath().includes(trigger) && !picker.contains(event.target) && !anchor.contains(event.target)) closeDestinationPicker?.(false);
-    };
-    closeDestinationPicker = (restore = true) => {
-      picker.remove();
-      anchor.setAttribute("aria-expanded", "false");
-      document.removeEventListener("click", outside);
-      document.removeEventListener("scroll", position, true);
-      window.removeEventListener("resize", position);
-      closeDestinationPicker = null;
-      if (dirty) refresh();
-      if (restore) (anchor.isConnected ? anchor : cardControl(anchor, ".card-fav", origin) || $("content")).focus({ preventScroll: true });
-    };
-    picker.querySelector(".destination-done").onclick = () => closeDestinationPicker?.();
-    document.addEventListener("click", outside);
-    document.addEventListener("scroll", position, true);
-    window.addEventListener("resize", position);
-    renderChoices();
-    if (modern) choices.querySelector("input").focus({ preventScroll: true });
   }
   function cardArt(item) {
     if (isPhoto(item)) return { src: item.file ? `stream/${item.file}` : null, fit: true };
@@ -471,7 +348,7 @@
     const quality = qualityLabel(item);
     card.innerHTML = `
       <div class="card-thumbnail${art.fit ? " poster-fit" : ""}"${art.fit ? ` style="--art:url('${pathURL("/", art.src)}')"` : ""}>
-        <button class="card-open" aria-label="${isPhoto(item) ? "Open photo" : modern ? "Preview" : "More info about"} ${esc(title)}" ${modern && !isPhoto(item) ? 'aria-controls="hero" aria-pressed="false"' : ""}>
+        <button class="card-open" aria-label="${isPhoto(item) ? "Open photo" : "More info about"} ${esc(title)}" ${modern && !isPhoto(item) ? 'aria-controls="detail-modal" aria-haspopup="dialog"' : ""}>
           <span class="placeholder-thumb">${item.media_type === "audio" ? "♫" : "S"}</span>
           ${art.src ? `<img src="${pathURL("/", art.src)}" alt="" loading="lazy" decoding="async">` : ""}
           <span class="card-shade"></span><span class="card-image-title">${esc(title)}</span>
@@ -491,10 +368,20 @@
         </div>
       </div>`;
     const open = card.querySelector(".card-open");
-    previews?.card(open, playable(item));
+    if (modern && queue.isVideo(playable(item))) {
+      let hoverTimer;
+      const stopHover = () => clearTimeout(hoverTimer);
+      card.addEventListener("pointerenter", event => {
+        if (event.pointerType !== "mouse" || !window.matchMedia("(any-hover: hover) and (any-pointer: fine)").matches) return;
+        hoverTimer = setTimeout(() => {
+          if (card.isConnected && !modalItem && !titleActions.isOpen() && $("photo-gallery").classList.contains("hidden")) selectPreview(item, channel);
+        }, 280);
+      });
+      card.addEventListener("pointerleave", stopHover);
+      card.addEventListener("click", stopHover, true);
+    }
     const show = () => {
       if (isPhoto(item)) openGallery(photoAlbum(item), item.id);
-      else if (modern) selectPreview(item, channel);
       else openModal(item, items, open);
     };
     open.addEventListener("click", show);
@@ -656,9 +543,7 @@
   }
 
   function syncSelectedCards() {
-    for (const button of document.querySelectorAll('.card-open[aria-controls="hero"]')) {
-      button.setAttribute("aria-pressed", String(button.closest(".media-card").dataset.id === previewSelection?.id));
-    }
+    document.querySelectorAll(".media-card").forEach(card => card.classList.toggle("is-featured", card.dataset.id === previewSelection?.id));
   }
 
   function carouselPositions() {
@@ -910,7 +795,7 @@
         $("hero-kicker").classList.add("hidden");
         $("hero-meta").replaceChildren();
         $("hero-description").textContent = media.length ? "" : "Add a file or connect a folder on this server.";
-        for (const id of ["hero-play", "hero-info", "hero-pagination", "hero-channel"]) $(id).classList.add("hidden");
+        for (const id of ["hero-play", "hero-info", "hero-save", "hero-tags", "hero-pagination", "hero-channel"]) $(id).classList.add("hidden");
       }
       return;
     }
@@ -918,6 +803,21 @@
       hero.classList.add("has-feature");
       $("hero-kicker").classList.remove("hidden");
       $("hero-play").classList.remove("hidden");
+      const save = $("hero-save");
+      const tagButton = $("hero-tags");
+      save.classList.remove("hidden");
+      tagButton.classList.remove("hidden");
+      save.innerHTML = icon(saved(item) ? "check" : "plus") + "<span>Save to</span>";
+      save.setAttribute("aria-pressed", String(saved(item)));
+      save.onclick = event => openDestinationPicker(item, event.currentTarget);
+      tagButton.onclick = event => {
+        const anchor = event.currentTarget;
+        const wasOpen = titleActions.isOpen(anchor);
+        titleActions.close(false);
+        if (!wasOpen) titleActions.openTags(anchor, target, {
+          trigger: anchor, getTags: () => tags, onChanged: () => updateBrowseTags(item, target),
+        });
+      };
       $("hero-info").classList.toggle("hidden", Boolean(!selected && channel && !selectedChannel));
       $("hero-channel").classList.toggle("hidden", Boolean(selected) || !channel || Boolean(selectedChannel));
       $("hero-channel").onclick = () => spotlightChannel(channel);
@@ -1061,106 +961,35 @@
       }
     };
   }
+  function updateBrowseTags(item, target) {
+    if (item.id === target.id) item.tags = target.tags;
+    const file = mediaById.get(target.id);
+    if (file) file.tags = target.tags;
+    populateDiscoveryFilters();
+    if (modern) render();
+  }
+
   function setupDetailTags(item, target) {
-    const row = $("browse-tag-assigned");
-    const reveal = $("browse-tag-reveal");
-    const entry = $("browse-tag-entry");
-    const input = $("browse-tag-input");
-    const add = $("browse-tag-add");
-    const suggestions = $("browse-tag-suggestions");
-    const status = $("browse-manage-status");
-    let saving = false;
-    function chips() {
-      const tags = (target.tags || []);
-      row.innerHTML = tags.map(tag => `<span class="label-chip">${esc(tag.name)}<button type="button" data-tag-remove="${esc(tag.id)}" aria-label="Remove tag ${esc(tag.name)}">×</button></span>`).join("");
-      if (!modern) {
-        const assigned = tags.map(tag => `<span class="modal-tag-chip">${esc(tag.name)}</span>`);
-        assigned.push(...(item.channels || []).map(channel => `<span class="modal-tag-chip channel">${esc(channel.name)}</span>`));
-        $("modal-tags").innerHTML = assigned.join("");
-        $("modal-tags").classList.toggle("hidden", !assigned.length);
-      }
-    }
-    function toggle(show, focus = true) {
-      entry.classList.toggle("hidden", !show);
-      reveal.setAttribute("aria-expanded", String(show));
-      suggestions.classList.add("hidden");
-      input.value = "";
-      if (focus) (show ? input : reveal).focus({ preventScroll: true });
-    }
-    function suggest() {
-      const value = input.value.trim().toLocaleLowerCase();
-      const matches = tags.filter(tag => tag.name.toLocaleLowerCase().includes(value) &&
-        !(target.tags || []).some(assigned => assigned.id === tag.id)).slice(0, 8);
-      suggestions.innerHTML = matches.map(tag => `<button type="button" data-tag-add="${esc(tag.id)}">${esc(tag.name)} <small>${esc(tag.category)}</small></button>`).join("");
-      suggestions.classList.toggle("hidden", !matches.length);
-    }
-    async function change(mode, tag, name) {
-      if (saving || (!tag && !name)) return;
-      saving = true;
-      status.textContent = "";
-      try {
-        if (!tag) {
-          tag = await requestJSON("/api/admin/tags", {
-            method: "POST", body: { name, category: "Custom", color: "#8b7cff", description: "" },
-          });
-          tags.push(tag);
-        }
-        const current = target.tags || [];
-        if (mode !== "add" || !current.some(entry => entry.id === tag.id)) {
-          await requestJSON("/api/admin/tags/assign", {
-            method: "POST", body: { item_id: target.id, tag_ids: [tag.id], mode },
-          });
-          target.tags = mode === "add" ? [...current, tag] : current.filter(entry => entry.id !== tag.id);
-          if (item.id === target.id) item.tags = target.tags;
-        }
-        populateDiscoveryFilters();
-        if (modern) render();
-        if (modalItem === item) {
-          chips();
-          toggle(false);
-        }
-      } catch (error) {
-        if (modalItem === item) status.textContent = error.message;
-      } finally {
-        saving = false;
-      }
-    }
-    function addNamedTag() {
-      const name = input.value.trim();
-      if (name) change("add", tags.find(tag => tag.name.toLocaleLowerCase() === name.toLocaleLowerCase()), name);
-    }
-    status.textContent = "";
-    toggle(false, false);
-    chips();
-    reveal.onclick = () => {
-      const open = entry.classList.contains("hidden");
-      toggle(open);
-      if (open) suggest();
-    };
-    input.oninput = suggest;
-    entry.onkeydown = event => {
-      if (event.key === "Escape") {
-        event.preventDefault();
-        toggle(false);
-      } else if (event.key === "Enter" && event.target === input) {
-        event.preventDefault();
-        addNamedTag();
-      }
-    };
-    add.onclick = addNamedTag;
-    suggestions.onclick = event => {
-      const match = event.target.closest("[data-tag-add]");
-      if (match) change("add", tags.find(tag => tag.id === match.dataset.tagAdd));
-    };
-    row.onclick = event => {
-      const button = event.target.closest("[data-tag-remove]");
-      if (button) change("remove", (target.tags || []).find(tag => tag.id === button.dataset.tagRemove));
-    };
+    titleActions.bindTags({
+      row: $("browse-tag-assigned"), reveal: $("browse-tag-reveal"), entry: $("browse-tag-entry"),
+      input: $("browse-tag-input"), add: $("browse-tag-add"), suggestions: $("browse-tag-suggestions"),
+      status: $("browse-manage-status"),
+    }, target, {
+      getTags: () => tags,
+      active: () => modalItem === item,
+      onChanged: () => updateBrowseTags(item, target),
+      onPaint: modern ? undefined : assigned => {
+        const chips = assigned.map(tag => `<span class="modal-tag-chip">${esc(tag.name)}</span>`);
+        chips.push(...(item.channels || []).map(channel => `<span class="modal-tag-chip channel">${esc(channel.name)}</span>`));
+        $("modal-tags").innerHTML = chips.join("");
+        $("modal-tags").classList.toggle("hidden", !chips.length);
+      },
+    });
   }
   function openModal(item, items, origin = document.activeElement) {
     returnFocus = { node: origin, id: origin?.closest(".media-card")?.dataset.id,
       slider: origin?.closest(gridSelector) };
-    closeDestinationPicker?.(false);
+    titleActions.close(false);
     $("detail-modal").classList.remove("hidden");
     $("detail-modal").scrollTop = 0;
     document.body.classList.add("modal-open");
@@ -1245,7 +1074,7 @@
   }
   function closeModal(restore = true) {
     previews?.detail(null);
-    closeDestinationPicker?.(false);
+    titleActions.close(false);
     $("detail-modal").classList.add("hidden");
     document.body.classList.remove("modal-open");
     $("browse-surface")?.removeAttribute("inert");
@@ -1338,6 +1167,23 @@
   }
   document.addEventListener("DOMContentLoaded", () => {
     if (modern) {
+      const gridKey = "sanflix_grid_size";
+      const sizeOptions = $("grid-size-options");
+      const applyGridSize = () => {
+        const stored = readStore(gridKey, {}).size;
+        const option = [...sizeOptions.elements].find(input => input.value === stored);
+        const size = option?.value || "standard";
+        $("catalog").dataset.gridSize = size;
+        sizeOptions.querySelector(`[value="${size}"]`).checked = true;
+      };
+      sizeOptions.addEventListener("change", event => {
+        writeStore(gridKey, { size: event.target.value });
+        applyGridSize();
+      });
+      window.addEventListener("storage", event => {
+        if (event.key === gridKey || event.key === null) applyGridSize();
+      });
+      applyGridSize();
       previews = window.SanflixPreviews.create($("hero-bg"), $("autoplay-previews"));
       window.addEventListener("sanflix:browse-resumed", () => previews.suspend(false));
       $("browse-shuffle").onclick = () => {
@@ -1545,13 +1391,9 @@
     });
     document.addEventListener("keydown", (e) => {
       if (e.defaultPrevented) return;
-      if (closeDestinationPicker && e.key === "Escape") {
-        closeDestinationPicker();
-        return;
-      }
+      if (titleActions.isOpen()) return;
       const selector = ".modal-overlay:not(.hidden)";
-      const modal = document.querySelector(".destination-picker") ||
-        (modern ? [...document.querySelectorAll(selector)].at(-1) : document.querySelector(selector));
+      const modal = modern ? [...document.querySelectorAll(selector)].at(-1) : document.querySelector(selector);
       if (!modal) return;
       if (e.key === "Escape" && modal.id === "detail-modal") closeModal();
       if (e.key === "Escape" && modern && modal.id === "tab-settings-modal") closeTabSettings();
@@ -1574,7 +1416,7 @@
     });
     if (modern) window.addEventListener("sanflix-tv-back", event => {
       if (event.detail === "Escape") return;
-      if (closeDestinationPicker) closeDestinationPicker();
+      if (titleActions.isOpen()) titleActions.close();
       else if (modalItem && [...document.querySelectorAll(".modal-overlay:not(.hidden)")].at(-1)?.id === "detail-modal") closeModal();
       else return;
       event.preventDefault();

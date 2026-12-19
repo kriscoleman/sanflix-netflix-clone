@@ -97,7 +97,7 @@ async function setup(t, { items = fixtures, stored = {}, fail = false, modern = 
   for (const [key, value] of Object.entries(stored))
     w.localStorage.setItem(key, JSON.stringify(value));
   const previews = modern ? ["playback-queue.js", "browse-previews.js"] : [];
-  for (const file of ["common.js", "appearance.js", ...previews, "script.js", "admin.js"])
+  for (const file of ["common.js", "title-actions.js", "appearance.js", ...previews, "script.js", "admin.js"])
     w.eval(fs.readFileSync(path.join(root, "static", file), "utf8"));
   d.dispatchEvent(new w.Event("DOMContentLoaded"));
   await flush();
@@ -120,28 +120,36 @@ async function setup(t, { items = fixtures, stored = {}, fail = false, modern = 
     visible: (id) => !d.getElementById(id).classList.contains("hidden"),
   };
 }
-test("video cards update the featured preview while details remain a separate action", async (t) => {
+test("hover updates the feature and clicking opens details", async (t) => {
   const items = [
     { id: "first", title: "First Film", file: "media/movies/First.mp4", category: "movie" },
     { id: "second", title: "Second Film", file: "media/movies/Second.mp4", category: "movie" },
   ];
-  const { d, click, visible } = await setup(t, { items, modern: true });
+  const { w, d, visible } = await setup(t, { items, modern: true });
   const grid = d.getElementById("movies-grid");
   assert.equal(grid.className, "card-grid");
   const second = grid.querySelector('[data-id="second"] .card-open');
-  second.click();
+  const hover = new w.Event("pointerenter");
+  Object.defineProperty(hover, "pointerType", { value: "mouse" });
+  second.closest(".media-card").dispatchEvent(hover);
+  await new Promise(resolve => setTimeout(resolve, 320));
   assert.equal(d.getElementById("hero-title").textContent, "Second Film");
-  assert.equal(second.getAttribute("aria-pressed"), "true");
+  assert.ok(second.closest(".media-card").classList.contains("is-featured"));
   assert.equal(visible("detail-modal"), false);
   const first = grid.querySelector('[data-id="first"] .card-open');
   first.click();
-  assert.equal(d.getElementById("hero-title").textContent, "First Film");
-  assert.equal(second.getAttribute("aria-pressed"), "false");
-  assert.equal(first.getAttribute("aria-pressed"), "true");
+  assert.equal(d.getElementById("hero-title").textContent, "Second Film");
   assert.equal(visible("hero-play"), true);
-  click("#hero-info");
   assert.equal(d.getElementById("modal-title").textContent, "First Film");
   assert.equal(visible("detail-modal"), true);
+});
+
+test("thumbnail size is applied to the grid and remembered", async (t) => {
+  const { d, w, click } = await setup(t, { modern: true, stored: { sanflix_grid_size: { size: "large" } } });
+  assert.equal(d.getElementById("catalog").dataset.gridSize, "large");
+  click('#grid-size-options input[value="extra-large"]');
+  assert.equal(d.getElementById("catalog").dataset.gridSize, "extra-large");
+  assert.deepEqual(JSON.parse(w.localStorage.getItem("sanflix_grid_size")), { size: "extra-large" });
 });
 test("series are grouped, episodes sort numerically, and source filenames remain intact", async (t) => {
   const { w, d, click } = await setup(t);

@@ -4,6 +4,7 @@ import Icon from "../components/Icon.astro";
 import Appearance from "../components/Appearance.astro";
 import Credit from "../components/Credit.astro";
 import "../styles/player.css";
+import "../styles/title-actions.css";
 ---
 <Shell title="Now playing — Sanflix" bodyClass="player-page controls-visible">
   <div id="watch-screen">
@@ -25,6 +26,8 @@ import "../styles/player.css";
         <div class="player-subtitle"><span id="player-show-info"></span><span id="player-episode-number"></span></div>
         <p class="player-mode" id="playback-mode" aria-live="polite"></p>
       </div>
+      <button class="ctrl-btn player-title-action" id="btn-player-save" type="button" aria-label="Save to lists and channels" title="Save to lists and channels" aria-expanded="false" aria-haspopup="dialog" disabled><Icon name="plus" class="save-plus" /><Icon name="check" class="save-check" /><span>Save to</span></button>
+      <button class="ctrl-btn player-title-action" id="btn-player-tags" type="button" aria-label="Tags" title="Tags" aria-expanded="false" aria-haspopup="dialog" disabled><Icon name="tag" /><span>Tags</span></button>
       <button class="ctrl-btn hidden" id="btn-episode-numbers" type="button" aria-label="Hide episode numbers" aria-pressed="false" title="Hide episode numbers"><Icon name="eye" /></button>
       <Appearance iconOnly />
     </header>
@@ -79,9 +82,9 @@ import "../styles/player.css";
     <button class="meta-close icon-button" id="meta-close" type="button" aria-label="Close video information"><Icon name="x-mark" /></button>
     <h2 id="meta-title">Video info</h2>
     <div id="meta-items"></div>
-    <section class="player-manage-tools">
+    <section class="player-manage-tools title-tags">
       <h3>Tags</h3>
-      <div class="label-chip-row" id="player-tag-row"><div id="player-tags" class="label-chip-row"></div><button id="player-tag-reveal" class="label-reveal" type="button" aria-label="Add tag"><Icon name="plus" /></button></div>
+      <div class="label-chip-row" id="player-tag-row"><div id="player-tags" class="label-chip-row"></div><button id="player-tag-reveal" class="label-reveal" type="button" aria-expanded="false" aria-controls="player-tag-entry"><Icon name="plus" /> Add tag</button></div>
       <div class="label-entry hidden" id="player-tag-entry"><input id="player-tag-input" class="form-input" placeholder="Search or create a tag" aria-label="Tag name" autocomplete="off" /><button class="btn-info" id="player-tag-add" type="button">Add</button><div id="player-tag-suggestions" class="label-suggestions hidden"></div></div>
     </section>
     <section class="player-manage-tools">
@@ -107,6 +110,7 @@ import "../styles/player.css";
   </div>
   <script is:inline src="/static/vendor/hls.min.js"></script>
   <script is:inline src="/static/common.js"></script>
+  <script is:inline src="/static/title-actions.js"></script>
   <script is:inline src="/static/playback-queue.js"></script>
   <script is:inline src="/static/player-pip.js"></script>
   <script is:inline id="player-config" data-media-id="{{ media_id }}" data-return-to="{{ return_to }}" src="/static/player.js"></script>

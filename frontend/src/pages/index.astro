@@ -7,6 +7,7 @@ import Shelf from "../components/Shelf.astro";
 import BrowseDialogs from "../components/BrowseDialogs.astro";
 import ManagementDialogs from "../components/ManagementDialogs.astro";
 import "../styles/browse.css";
+import "../styles/title-actions.css";
 
 const shelves = [
   ["search-results", "Search results", "search-grid"],
@@ -35,6 +36,8 @@ const shelves = [
         <div class="hero-actions" id="hero-actions">
           <button class="btn-play hidden" id="hero-play" type="button" disabled><Icon name="play-solid" /> Play</button>
           <button class="btn-info hidden" id="hero-info" type="button" disabled><Icon name="information-circle" /> Details</button>
+          <button class="btn-info hero-utility hidden" id="hero-save" type="button" aria-label="Save to lists and channels" aria-expanded="false" aria-haspopup="dialog"><Icon name="plus" /> <span>Save to</span></button>
+          <button class="btn-info hero-utility hidden" id="hero-tags" type="button" aria-label="Tags" aria-expanded="false" aria-haspopup="dialog"><Icon name="tag" /> <span>Tags</span></button>
           <button class="btn-info hidden" id="hero-channel" type="button"><Icon name="rectangle-stack" /> View channel</button>
           <button class="btn-play hidden" id="hero-manage" type="button"><Icon name="plus" /> Add media</button>
           <button class="btn-info hidden" id="hero-connect" type="button"><Icon name="folder-plus" /> Connect folder</button>
@@ -79,6 +82,7 @@ const shelves = [
   <BrowseDialogs />
   <ManagementDialogs />
   <script is:inline src="/static/common.js"></script>
+  <script is:inline src="/static/title-actions.js"></script>
   <script is:inline src="/static/playback-queue.js"></script>
   <script is:inline src="/static/browse-previews.js"></script>
   <script is:inline src="/static/script.js"></script>

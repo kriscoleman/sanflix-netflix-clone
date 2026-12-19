@@ -31,7 +31,7 @@
     if ((editing && !leavingText) || active && active.matches("video, iframe")) return;
     const gallery = document.querySelector(".photo-gallery:not(.hidden)");
     if (gallery && ["ArrowLeft", "ArrowRight"].includes(event.key)) return;
-    const layer = document.querySelector(".destination-picker") || [...document.querySelectorAll(".modal-overlay:not(.hidden)")].at(-1) || gallery || document;
+    const layer = document.querySelector(".title-action-popover") || [...document.querySelectorAll(".modal-overlay:not(.hidden)")].at(-1) || gallery || document;
     const candidates = [...layer.querySelectorAll("a[href], button, input, select, summary, [tabindex='0']")]
       .filter(element => element !== active && element.tabIndex >= 0 && !element.disabled && !element.closest(".hidden, .skip-link, [hidden], [inert]") && element.getClientRects().length)
       .map(element => ({element, rect: element.getBoundingClientRect()}));

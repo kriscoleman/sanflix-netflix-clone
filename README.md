@@ -47,7 +47,8 @@ To index a folder already mounted on the server, open **Library menu → Manage 
 ## Playback and sharing
 
 - **Browse and resume.** Use search or filter by library, channel, and tag. Continue Watching, My List, and watch history are stored in your browser.
-- **Preview from the grid.** Select a thumbnail to preview it in the pinned featured area. Press **Play** there to open the player, or **Details** to edit tags or the filename. The **+** button saves the title to My List and opens the channel picker.
+- **Preview from the grid.** Hover over a thumbnail on desktop to update the pinned featured area. Select a thumbnail to open Details. Use **Thumbnail size** in the header to choose a grid density.
+- **Organize as you watch.** Use **Save to** and **Tags** from the featured area, Details, or the player. Saving adds the title to My List and opens the channel picker, where you can change membership or create a channel.
 - **Preview and shuffle.** Featured titles and channels play a short, muted preview. On desktop, rest the pointer over a card for a preview. Toggle **Autoplay previews** in the library menu, or use **Shuffle** to pick a video from the current tab, channel, or search.
 - **Watch on demand.** Play compatible files directly, select an audio track, and use the player’s HLS control to prepare a stream for reuse. Series include season selection and next-episode playback. [Playback details](docs/PLAYBACK-SYNC.md)
 - **Keep watching while browsing.** Use the picture-in-picture button in a supported browser. Selecting a library title returns to the full player.

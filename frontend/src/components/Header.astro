@@ -23,6 +23,7 @@ const tools = [
   { key: "youtube", href: "/youtube", label: "YouTube", icon: "play-circle" },
   { key: "hub-page", href: "/hub", label: "Hub", icon: "device-phone-mobile" },
 ];
+const thumbnailSizes = [["compact", "Compact"], ["standard", "Standard"], ["large", "Large"], ["extra-large", "Extra large"]];
 ---
 <a class="skip-link" href="#content">Skip to content</a>
 <header class="site-header" id="navbar">
@@ -41,6 +42,13 @@ const tools = [
         </div>
       </div>}
       {browse && <LibraryFilters />}
+      {browse && <details class="grid-size-menu" data-menu="grid-size">
+        <summary class="icon-button" aria-label="Thumbnail size" title="Thumbnail size"><Icon name="squares-2x2" /></summary>
+        <fieldset class="menu-panel grid-size-options" id="grid-size-options">
+          <legend class="sr-only">Thumbnail size</legend>
+          {thumbnailSizes.map(([value, label]) => <label class="menu-item"><input type="radio" name="grid-size" value={value} checked={value === "standard"} />{label}</label>)}
+        </fieldset>
+      </details>}
       {browse && <button class="btn-info shuffle-button hidden" id="browse-shuffle" type="button" aria-label="Play a random video" title="Play a random video"><Icon name="arrows-right-left" /><span>Shuffle</span></button>}
       <details class="account-menu" data-menu>
         <summary class="icon-button" aria-label="Library menu" title="Library menu"><Icon name="ellipsis-horizontal" /></summary>

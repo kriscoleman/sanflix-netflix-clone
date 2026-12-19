@@ -6,6 +6,9 @@
             let mediaId = playerConfig.dataset.mediaId;
             let returnTo = playerConfig.dataset.returnTo || '/';
             const queue = window.SanflixQueue;
+            const titleActions = window.SanflixTitleActions;
+            const saveTitleButton = document.getElementById('btn-player-save');
+            const tagsButton = document.getElementById('btn-player-tags');
             let queueKey = queue ? new URLSearchParams(location.search).get('queue') || '' : '';
             let playbackQueue = queue?.recall(queueKey);
             const shuffledTitles = new Set([mediaId]);
@@ -126,9 +129,11 @@
             async function init(id = mediaId) {
                 const request = ++itemRequest;
                 if (queue) {
+                    titleActions?.close(false);
                     saveProgress();
                     itemLoading = true;
                     mediaData = null;
+                    updateTitleActions();
                     mediaId = id;
                     audioRequest++;
                     forceTranscode = false;
@@ -166,6 +171,7 @@
                     if (request !== itemRequest) return;
                     mediaData = item;
                     allMedia = library;
+                    updateTitleActions();
                     audioTracks = tracks;
                     selectedAudio = streamInfo.selected_audio_index ?? null;
                     streamStrategy = streamInfo.strategy || 'direct';
@@ -545,7 +551,8 @@
                 clearTimeout(controlsTimeout);
                 controlsTimeout = setTimeout(() => {
                     const keyboardFocus = lastInputMode === 'keyboard' && controls.contains(document.activeElement);
-                    if (isPlaying && !keyboardFocus) {
+                    const tagging = document.getElementById('metadata-panel').matches?.('.open:focus-within');
+                    if (isPlaying && !keyboardFocus && !tagging && !titleActions?.isOpen()) {
                         document.getElementById('metadata-panel').classList.remove('open');
                         document.getElementById('episode-sidebar').classList.remove('open');
                         controls.classList.remove('visible');
@@ -600,50 +607,90 @@
                 }
             }
 
-            let playerTags = null;
-            async function setupPlayerManageTools() {
-                const status = document.getElementById('player-manage-status');
-                if (playerTags === null) {
-                    try { playerTags = await requestJSON('/api/tags'); }
-                    catch (error) { playerTags = []; status.textContent = error.message; }
-                    document.getElementById('player-rename').value = mediaData.filename || '';
-                    document.getElementById('player-tag-entry').classList.add('hidden');
-                    renderPlayerTags();
+            let playerTags = [];
+
+            async function loadPlayerTags(item) {
+                const [tags, current] = await Promise.all([
+                    requestJSON('/api/tags'), requestJSON('/api/media/' + encodeURIComponent(item.id)),
+                ]);
+                playerTags = tags;
+                if (mediaData === item) item.tags = current.tags;
+            }
+
+            function setupPlayerManageTools() {
+                const item = mediaData;
+                document.getElementById('player-rename').value = item.filename || '';
+                titleActions?.bindTags({
+                    row: document.getElementById('player-tags'),
+                    reveal: document.getElementById('player-tag-reveal'),
+                    entry: document.getElementById('player-tag-entry'),
+                    input: document.getElementById('player-tag-input'),
+                    add: document.getElementById('player-tag-add'),
+                    suggestions: document.getElementById('player-tag-suggestions'),
+                    status: document.getElementById('player-manage-status'),
+                }, item, {
+                    getTags: () => playerTags, loadTags: () => loadPlayerTags(item),
+                    active: () => mediaData === item && document.getElementById('metadata-panel').classList.contains('open'),
+                });
+            }
+
+            function playerListTitle(item) {
+                if (item.category !== 'series' || !item.show) return item;
+                const episodes = allMedia.filter(entry =>
+                    entry.category === 'series' && entry.show?.toLowerCase() === item.show.toLowerCase());
+                return Sanflix.groupTitles(episodes)[0] || item;
+            }
+
+            function inMyList(title) {
+                const ids = readStore('sanflix_favorites', []);
+                return (title.episodes || [title]).some(episode => ids.includes(episode.id));
+            }
+
+            function updateTitleActions() {
+                if (!saveTitleButton) return;
+                saveTitleButton.disabled = tagsButton.disabled = !mediaData;
+                saveTitleButton.setAttribute('aria-pressed', String(Boolean(mediaData && inMyList(playerListTitle(mediaData)))));
+            }
+
+            saveTitleButton?.addEventListener('click', () => {
+                const item = mediaData;
+                const wasOpen = titleActions.isOpen(saveTitleButton);
+                titleActions.close(false);
+                if (wasOpen || !item) return;
+
+                const title = playerListTitle(item);
+                const group = new Set((title.episodes || [title]).map(episode => episode.id));
+                function save(value) {
+                    const favorites = readStore('sanflix_favorites', []).filter(id => !group.has(id));
+                    if (value) favorites.push(title.id);
+                    writeStore('sanflix_favorites', favorites);
+                    updateTitleActions();
                 }
-            }
-            function renderPlayerTags() {
-                document.getElementById('player-tags').innerHTML = (mediaData.tags || []).map(tag => `<span class="label-chip">${escapeHTML(tag.name)}<button type="button" data-player-remove="${escapeHTML(tag.id)}" aria-label="Remove ${escapeHTML(tag.name)}">×</button></span>`).join('') || '<span class="muted">No tags</span>';
-            }
-            async function addPlayerLabel(id, name) {
-                const status = document.getElementById('player-manage-status');
-                try {
-                    let tag = playerTags.find(candidate => candidate.id === id);
-                    document.getElementById('player-tag-suggestions').classList.add('hidden');
-                    if (!tag && name) { tag = await requestJSON('/api/admin/tags', {method:'POST', body:{name, category:'Custom', color:'#8b7cff', description:''}}); playerTags.push(tag); }
-                    if (!tag) return;
-                    await requestJSON('/api/admin/tags/assign', {method:'POST', body:{item_id:mediaId, tag_ids:[tag.id], mode:'add'}});
-                    mediaData.tags = [...(mediaData.tags || []), tag]; document.getElementById('player-tag-input').value = ''; document.getElementById('player-tag-suggestions').classList.add('hidden'); renderPlayerTags();
-                    document.getElementById('player-tag-entry').classList.add('hidden');
-                } catch (error) { status.textContent = error.message; }
-            }
-            function updatePlayerSuggestions() {
-                const input = document.getElementById('player-tag-input'), value = input.value.trim().toLocaleLowerCase();
-                const matches = (playerTags || []).filter(tag => tag.name.toLocaleLowerCase().includes(value) && !(mediaData.tags || []).some(assigned => assigned.id === tag.id)).slice(0,8);
-                const exact = (playerTags || []).some(tag => tag.name.toLocaleLowerCase() === value);
-                const options = matches.map(tag => `<button type="button" data-player-add="${escapeHTML(tag.id)}">${escapeHTML(tag.name)} <small>${escapeHTML(tag.category)}</small></button>`);
-                if (value && !exact) options.push(`<button type="button" data-player-create="1">Create “${escapeHTML(input.value.trim())}”</button>`);
-                const box = document.getElementById('player-tag-suggestions'); box.innerHTML = options.join(''); box.classList.toggle('hidden', !options.length);
-            }
-            document.getElementById('player-tags').addEventListener('click', async event => {
-                const button = event.target.closest('[data-player-remove]'); if (!button) return;
-                try { await requestJSON('/api/admin/tags/assign', {method:'POST', body:{item_id:mediaId, tag_ids:[button.dataset.playerRemove], mode:'remove'}}); mediaData.tags = (mediaData.tags || []).filter(tag => tag.id !== button.dataset.playerRemove); renderPlayerTags(); }
-                catch (error) { document.getElementById('player-manage-status').textContent = error.message; }
+                if (!inMyList(title)) save(true);
+
+                let channels = [];
+                titleActions.openDestinations(saveTitleButton, {
+                    trigger: saveTitleButton, ids: [item.id], getChannels: () => channels,
+                    getSaved: () => inMyList(title), setSaved: save, onClose: showControls,
+                    async loadChannels() { channels = await requestJSON('/api/channels'); },
+                });
             });
-            document.getElementById('player-tag-input').addEventListener('input', updatePlayerSuggestions);
-            document.getElementById('player-tag-reveal').addEventListener('click', () => { const entry = document.getElementById('player-tag-entry'); entry.classList.remove('hidden'); document.getElementById('player-tag-input').focus(); });
-            document.getElementById('player-tag-input').addEventListener('keydown', event => { if (event.key !== 'Enter') return; event.preventDefault(); const first = document.querySelector('#player-tag-suggestions [data-player-add]'); const value = event.currentTarget.value.trim(); if (first) addPlayerLabel(first.dataset.playerAdd); else if (value) { const exact = playerTags.find(tag => tag.name.toLocaleLowerCase() === value.toLocaleLowerCase()); addPlayerLabel(exact?.id, exact ? null : value); } });
-            document.getElementById('player-tag-add').addEventListener('click', () => { const value = document.getElementById('player-tag-input').value.trim(); if (!value) return; const exact = playerTags.find(tag => tag.name.toLocaleLowerCase() === value.toLocaleLowerCase()); addPlayerLabel(exact?.id, exact ? null : value); });
-            document.getElementById('player-tag-suggestions').addEventListener('click', event => { const add = event.target.closest('[data-player-add]'); if (add) addPlayerLabel(add.dataset.playerAdd); else if (event.target.closest('[data-player-create]')) addPlayerLabel(null, document.getElementById('player-tag-input').value.trim()); });
+
+            tagsButton?.addEventListener('click', () => {
+                const item = mediaData;
+                const wasOpen = titleActions.isOpen(tagsButton);
+                titleActions.close(false);
+                if (wasOpen || !item) return;
+                titleActions.openTags(tagsButton, item, {
+                    trigger: tagsButton, getTags: () => playerTags, loadTags: () => loadPlayerTags(item),
+                    onClose: showControls,
+                });
+            });
+
+            window.addEventListener('storage', event => {
+                if (event.key === 'sanflix_favorites' || event.key === null) updateTitleActions();
+            });
+
             document.getElementById('player-rename-btn').addEventListener('click', async () => {
                 try { await requestJSON(`/api/admin/media/${encodeURIComponent(mediaId)}/rename`, {method:'POST', body:{filename:document.getElementById('player-rename').value}}); document.getElementById('player-manage-status').textContent = 'File renamed.'; mediaData.filename = document.getElementById('player-rename').value; }
                 catch (error) { document.getElementById('player-manage-status').textContent = error.message; }
@@ -818,6 +865,7 @@
             // ─── Keyboard Shortcuts ───
             function setupKeyboard() {
                 document.addEventListener('keydown', (e) => {
+                    if (e.defaultPrevented || titleActions?.isOpen()) return;
                     lastInputMode = 'keyboard';
                     if (e.key === 'Tab') showControls();
                     if (e.key === 'Escape') {

@@ -196,7 +196,7 @@
 }
 .menu-panel,
 .filter-panel,
-.destination-picker,
+.title-action-popover,
 .label-suggestions {
   position: absolute;
   z-index: 18;

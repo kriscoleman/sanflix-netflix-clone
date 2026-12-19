@@ -55,7 +55,7 @@ async function library(t, routes, { origin = "https://friends.example/" } = {}) 
   const copied = [];
   Object.defineProperty(w, "isSecureContext", { value: true });
   Object.defineProperty(w.navigator, "clipboard", { value: { writeText: async (text) => copied.push(text) }, configurable: true });
-  for (const file of ["common.js", "script.js", "share-dialog.js"]) w.eval(read(file));
+  for (const file of ["common.js", "title-actions.js", "script.js", "share-dialog.js"]) w.eval(read(file));
   d.dispatchEvent(new w.Event("DOMContentLoaded"));
   await flush();
   assert.deepEqual(errors, []);
