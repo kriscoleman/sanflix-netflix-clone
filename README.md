@@ -60,7 +60,7 @@ Press `/` to search the library. In the player, use Space to play or pause, the 
 
 ## Photos
 
-Open **Photos** to browse gallery cards for folders and individual cards for photos in the current folder. Use **Thumbnail size** to choose a photo grid size. Run **Scan** on existing photo libraries to generate thumbnails and read image dimensions.
+Open **Photos** to browse gallery cards for folders and individual cards for photos in the current folder. Photos restores your scroll position when you go back to a folder or close the viewer. Use **Thumbnail size** to choose a photo grid size. Run **Scan** on existing photo libraries to generate thumbnails and read image dimensions.
 
 - **Play slideshow** includes photos in the current folder and its subfolders. **Shuffle photos** plays those photos in random order.
 - Use **+** on any gallery card to add it to the queue. Select galleries across folders and open **Play queue** to play them in selection order. If galleries overlap, each photo plays once.

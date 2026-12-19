@@ -627,6 +627,7 @@
         const needle = query.toLocaleLowerCase();
         photoBrowser.render(photos, {
           overview: home,
+          search: needle,
           matches: needle ? item => searchableText(item).includes(needle) : undefined,
         });
       }
@@ -777,6 +778,7 @@
     $("mobile-search").classList.toggle("active", searching);
   }
   function navigate(next) {
+    if (filter === "photo") photoBrowser?.rememberPosition();
     previewSelection = null;
     heroIndex = 0;
     filter = names[next] ? next : "all";
@@ -788,7 +790,8 @@
     }
     setSearch(false);
     render();
-    window.scrollTo?.({ top: 0, behavior: "instant" });
+    if (filter === "photo" && photoBrowser) photoBrowser.restorePosition();
+    else window.scrollTo?.({ top: 0, behavior: "instant" });
     window.history?.replaceState?.(null, "", "#" + filter);
   }
   function setSearch(open, focus = true) {

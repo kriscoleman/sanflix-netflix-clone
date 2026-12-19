@@ -1,5 +1,8 @@
 const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
 const test = require("node:test");
+const { JSDOM } = require("jsdom");
 const { catalog, queuedPhotos, shuffle } = require("../static/photo-library.js");
 
 const photo = (id, relative_path, library_id = "one") => ({ id, relative_path, library_id });
@@ -30,4 +33,52 @@ test("queue preserves selection order and deduplicates overlapping galleries", (
   assert.deepEqual(queued.map(item => item.id), ["last", "nested", "first"]);
   assert.deepEqual(shuffle(queued).map(item => item.id).sort(), ["first", "last", "nested"]);
   assert.deepEqual(queued.map(item => item.id), ["last", "nested", "first"]);
+});
+
+test("returning through gallery folders restores each grid's scroll and gallery card", () => {
+  const read = name => fs.readFileSync(path.resolve(__dirname, "..", name), "utf8");
+  const { window } = new JSDOM(read("frontend/prebuilt/index.html"), {
+    url: "http://localhost/#photo", runScripts: "outside-only",
+  });
+  try {
+    window.eval(read("static/common.js"));
+    window.Sanflix.requestJSON = async () => [];
+    window.eval(read("static/photo-library.js"));
+    const { document } = window;
+    const host = document.getElementById("photos-albums");
+    host.closest("#photos-section").classList.remove("hidden");
+    const browser = window.SanflixPhotos.create(host, {});
+    const photos = [
+      photo("first", "Trips/Beach.jpg"), photo("nested", "Trips/Coast/Trees.jpg"),
+      photo("other", "Hikes/Trail.jpg", "two"),
+    ];
+    const button = name => host.querySelector(`button[aria-label="Open gallery ${name}"]`);
+    window.scrollY = 0;
+    window.scrollTo = ({ top }) => { window.scrollY = top; };
+    browser.render(photos, {});
+
+    window.scrollY = 860;
+    button("Trips").click();
+    assert.equal(window.scrollY, 0);
+    window.scrollY = 470;
+    button("Coast").click();
+    assert.equal(window.scrollY, 0);
+
+    assert.equal(browser.back(), true);
+    assert.equal(window.scrollY, 470);
+    assert.equal(document.activeElement, button("Coast"));
+
+    assert.equal(browser.back(), true);
+    assert.equal(window.scrollY, 860);
+    assert.equal(document.activeElement, button("Trips"));
+    assert.ok(button("Hikes"), "Back returns to the original list across libraries");
+
+    button("Trips").click();
+    assert.equal(window.scrollY, 470);
+    host.querySelector(".photo-breadcrumb button").click();
+    assert.equal(window.scrollY, 860);
+    assert.equal(document.activeElement, button("Trips"));
+  } finally {
+    window.close();
+  }
 });

@@ -75,7 +75,7 @@
     const icons = document.getElementById("photo-card-icons").content;
     host.append(controls);
     const $ = selector => host.querySelector(selector);
-    const cardIcon = className => icons.querySelector("." + className).outerHTML;
+    const cardIcon = className => icons.querySelector(`[class~="${className}"]`).outerHTML;
     const breadcrumb = $(".photo-breadcrumb");
     const actions = $(".photo-library-actions");
     const tagsHost = $(".photo-tag-filter");
@@ -87,22 +87,50 @@
     const librarySelect = $("#photo-library-select");
     const moveSelection = new Set();
     const queued = new Set();
+    const positions = new Map();
+    const openedFrom = new Map();
+    const focusAttributes = ["data-photo-folder", "data-photo-item", "data-photo-tag", "data-photo-action"];
     let tree = catalog([]);
     let folderKeyNow = null;
     let tagId = "";
     let photoTags = [];
     let matches = () => true;
     let mode = "";
+    let search = "";
     let source = null;
     const storedSize = readStore(sizeKey, {}).size;
     size.value = sizes.includes(storedSize) ? storedSize : "medium";
     host.dataset.photoSize = size.value;
 
-    function view(folder, nextTag, focus = true) {
+    const positionKey = () => JSON.stringify([folderKeyNow, tagId, search]);
+
+    function focusTarget(element) {
+      const attribute = focusAttributes.find(name => element?.hasAttribute(name));
+      if (!attribute || !host.contains(element)) return;
+      const value = element.getAttribute(attribute);
+      return () => [...host.querySelectorAll(`[${attribute}]`)].find(node => node.getAttribute(attribute) === value);
+    }
+
+    function rememberPosition(trigger = document.activeElement) {
+      if (mode !== "browser" || host.closest(".hidden, [hidden]")) return;
+      positions.set(positionKey(), { top: root.scrollY, findFocus: focusTarget(trigger) });
+    }
+
+    function restorePosition(focus = false) {
+      const position = positions.get(positionKey());
+      if (focus) {
+        const target = position?.findFocus?.() || breadcrumb.querySelector('[aria-current="page"]');
+        target?.focus({ preventScroll: true });
+      }
+      root.scrollTo?.({ top: position?.top || 0, behavior: "instant" });
+    }
+
+    function view(folder, nextTag, { trigger, focus = true } = {}) {
+      rememberPosition(trigger);
       folderKeyNow = folder?.key || null;
       tagId = nextTag || "";
       paint();
-      if (focus) breadcrumb.querySelector('[aria-current="page"]')?.focus({ preventScroll: true });
+      if (!host.closest(".hidden, [hidden]")) restorePosition(focus);
     }
 
     function visiblePhotos(folder = tree.nodes.get(folderKeyNow)) {
@@ -116,7 +144,7 @@
       $(".photo-queue-status").textContent = `${queued.size} ${queued.size === 1 ? "gallery" : "galleries"} · ${countLabel(count)}`;
     }
 
-    function open(items, id, autoplay = false, shuffled = false) {
+    function open(items, id, { autoplay = false, shuffled = false, trigger = document.activeElement } = {}) {
       if (!items.length) return;
       if (!root.SanflixPhotoViewer) {
         status.textContent = "The photo viewer couldn’t load. Reload Sanflix and try again.";
@@ -124,7 +152,7 @@
       }
       status.textContent = "";
       root.SanflixPhotoViewer.open(shuffled ? shuffle(items) : items, {
-        id, autoplay, getTags: () => tags || [], loadTags,
+        id, autoplay, findReturnFocus: focusTarget(trigger), getTags: () => tags || [], loadTags,
         onTagsChanged() {
           photoTags = tags || [];
           paintTags();
@@ -224,14 +252,15 @@
         if (!tree.nodes.has(folderKeyNow)) folderKeyNow = null;
       }
       mode = options.overview ? "overview" : "browser";
+      search = options.search || "";
       matches = options.matches || (() => true);
       if (!options.overview) {
         loadTags().then(result => {
           if (photoTags === result) return;
           photoTags = result;
-          if (tagId && !result.some(tag => tag.id === tagId)) return view(null, null, false);
+          if (tagId && !result.some(tag => tag.id === tagId)) return view(null, null, { focus: false });
           paintTags();
-          paintBreadcrumb(tree.nodes.get(folderKeyNow));
+          if (tagId) paintBreadcrumb(tree.nodes.get(folderKeyNow));
         }).catch(() => {});
       }
       paint();
@@ -258,25 +287,26 @@
         button.setAttribute("aria-pressed", String(queued.has(queueFolder)));
         updateQueue();
       } else if (photoFolder !== undefined) {
+        if (gridHost.contains(button)) openedFrom.set(photoFolder, mode === "overview" ? null : folderKeyNow);
         if (mode === "overview") {
           folderKeyNow = photoFolder;
           tagId = "";
           onNavigate();
           breadcrumb.querySelector('[aria-current="page"]')?.focus({ preventScroll: true });
-        } else view(tree.nodes.get(photoFolder));
+        } else view(tree.nodes.get(photoFolder), null, { trigger: button });
       } else if (photoTag) {
-        view(null, tagId === photoTag ? "" : photoTag);
+        view(null, tagId === photoTag ? "" : photoTag, { trigger: button });
       } else if (photoItem) {
         const folder = tree.nodes.get(folderKeyNow);
         const item = tree.ordered.find(photo => photo.id === photoItem);
         const parent = folder || tree.nodes.get(folderKey(item.library_id || "managed", pathParts(item).slice(0, -1)));
-        open(tagId && mode !== "overview" ? visiblePhotos() : parent?.photos.filter(matches) || [item], photoItem);
+        open(tagId && mode !== "overview" ? visiblePhotos() : parent?.photos.filter(matches) || [item], photoItem, { trigger: button });
       } else if (photoAction === "play") {
-        open(visiblePhotos(), null, true);
+        open(visiblePhotos(), null, { autoplay: true, trigger: button });
       } else if (photoAction === "shuffle") {
-        open(visiblePhotos(), null, true, true);
+        open(visiblePhotos(), null, { autoplay: true, shuffled: true, trigger: button });
       } else if (photoAction === "queue") {
-        open(queuedPhotos(tree.nodes, queued), null, true);
+        open(queuedPhotos(tree.nodes, queued), null, { autoplay: true, trigger: button });
       } else if (photoAction === "clear-queue") {
         queued.clear();
         paintGrid();
@@ -319,9 +349,13 @@
     return {
       render,
       open,
+      rememberPosition,
+      restorePosition,
       back() {
         if (mode !== "browser" || (!folderKeyNow && !tagId)) return false;
-        view(tree.nodes.get(folderKeyNow)?.parent);
+        const origin = openedFrom.get(folderKeyNow);
+        const parent = origin === undefined ? tree.nodes.get(folderKeyNow)?.parent : tree.nodes.get(origin);
+        view(parent);
         return true;
       },
       invalidateTags() {

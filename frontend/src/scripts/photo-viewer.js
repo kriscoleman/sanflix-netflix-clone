@@ -14,16 +14,17 @@ let opening = false;
 
 async function open(items, options = {}) {
   if (!items.length || opening || active) return;
+  const scrollTop = window.scrollY;
   opening = true;
   try {
     const { default: PhotoSwipe } = await import("photoswipe");
-    show(PhotoSwipe, items, options);
+    show(PhotoSwipe, items, options, scrollTop);
   } finally {
     opening = false;
   }
 }
 
-function show(PhotoSwipe, items, { id, autoplay, getTags, loadTags, onTagsChanged }) {
+function show(PhotoSwipe, items, { id, autoplay, findReturnFocus, getTags, loadTags, onTagsChanged }, scrollTop) {
   const { displayTitle, readStore, writeStore } = window.Sanflix;
   const { original } = window.SanflixPhotos;
   const titleActions = window.SanflixTitleActions;
@@ -281,8 +282,10 @@ function show(PhotoSwipe, items, { id, autoplay, getTags, loadTags, onTagsChange
     document.body.classList.remove("photo-viewer-open");
     browse?.removeAttribute("inert");
     browse?.removeAttribute("aria-hidden");
-    const target = initialFocus?.isConnected ? initialFocus : document.querySelector(".photo-breadcrumb [aria-current='page']");
+    const target = findReturnFocus?.() || (initialFocus?.isConnected ? initialFocus
+      : document.querySelector(".photo-breadcrumb [aria-current='page']"));
     target?.focus({ preventScroll: true });
+    window.scrollTo({ top: scrollTop, behavior: "instant" });
     window.dispatchEvent(new Event("sanflix:photo-viewer-close"));
   });
 

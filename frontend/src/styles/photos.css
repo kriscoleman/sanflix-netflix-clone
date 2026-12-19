@@ -104,11 +104,8 @@
   inset: 0;
   width: 100%;
   height: 100%;
-  object-fit: cover;
-  transition: transform .28s ease;
+  object-fit: contain;
 }
-.photo-tile--photo .photo-tile-art img { object-fit: contain; }
-.photo-tile-open:hover img { transform: scale(1.035); }
 .photo-tile-meta {
   display: grid;
   gap: .2rem;
@@ -227,5 +224,5 @@ body.photo-viewer-open { overflow: hidden; }
   .photo-tag-filter { gap: .45rem; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .photo-tile-art img, .photo-tile-open { transition: none; }
+  .photo-tile-open { transition: none; }
 }
