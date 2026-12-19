@@ -293,6 +293,8 @@
             </button>
           </div>
           <p id="modal-description" class="modal-description"></p>
+          <dl id="modal-facts" class="modal-facts" aria-label="Title metadata"></dl>
+          <div id="modal-tags" class="modal-tags" aria-label="Tags and channels"></div>
           <div class="modal-episodes hidden" id="modal-episodes">
             <div class="episode-heading">
               <h3>Episodes</h3>
@@ -303,9 +305,9 @@
             </div>
             <div class="episode-list" id="episode-list"></div>
           </div>
-          <details class="file-details">
-            <summary>File details</summary>
-            <p id="modal-file"></p>
+          <details class="file-details" id="modal-technical-details" open>
+            <summary>Technical and file details</summary>
+            <dl id="modal-technical" class="modal-facts"></dl>
           </details>
         </div>
       </div>
@@ -431,18 +433,38 @@
         </section>
         <section class="manager-panel hidden" id="manager-panel-inventory" aria-labelledby="inventory-title">
           <h3 id="inventory-title">Media inventory</h3>
-          <div class="inventory-tools"><input class="form-input" id="inventory-search" type="search" placeholder="Search titles and filenames" /><select id="bulk-tag-select"><option value="">Choose tag to apply</option></select><button type="button" class="btn-info" id="bulk-tag-apply">Tag selected</button></div>
+          <p class="muted">Rename a file from its row. To tag a group, check the items below, choose a tag, then apply it.</p>
+          <div class="inventory-tools">
+            <input class="form-input" id="inventory-search" type="search" placeholder="Search titles and filenames" aria-label="Search media inventory" />
+            <select id="bulk-tag-select" aria-label="Tag to apply"><option value="">Choose a tag</option></select>
+            <button type="button" class="btn-info" id="bulk-tag-apply">Apply tag to checked</button>
+            <button type="button" class="btn-info" id="inventory-select-visible">Select visible</button>
+            <span class="inventory-selection-count" id="inventory-selection-count">0 selected</span>
+          </div>
+          <div id="inventory-status" class="form-status" role="status"></div>
           <div id="inventory-list" class="manager-list"></div>
           <form id="media-edit-form" class="admin-form manager-form hidden">
             <h3 id="media-edit-heading">Edit media details</h3><input type="hidden" id="media-edit-id" />
+            <section class="manager-quick-tools" aria-labelledby="media-tags-heading">
+              <h4 id="media-tags-heading">Tags for this item</h4>
+              <p class="muted">Add or remove tags here. Use the checkboxes above to apply one tag to several items.</p>
+              <div id="media-item-tags" class="media-item-tags"></div>
+              <div class="inventory-tools"><select id="media-item-tag-select" aria-label="Tag to assign"><option value="">Choose a tag</option></select><button type="button" class="btn-info" id="media-item-tag-add">Add tag</button></div>
+            </section>
+            <section class="manager-quick-tools" aria-labelledby="media-file-actions-heading">
+              <h4 id="media-file-actions-heading">File and folder names</h4>
+              <p class="muted">These actions rename items on disk. The library must be writable.</p>
+              <div class="inventory-tools"><label class="manager-field-label" for="media-rename">New filename</label><input class="form-input" id="media-rename" placeholder="Keep the existing extension" /><button type="button" class="btn-info" id="media-rename-btn">Rename file</button></div>
+              <div class="inventory-tools"><label class="manager-field-label" for="media-dir-rename">New containing-folder name</label><input class="form-input" id="media-dir-rename" placeholder="Rename containing folder" /><button type="button" class="btn-info" id="media-dir-rename-btn">Rename folder</button></div>
+            </section>
+            <h4 class="metadata-section-heading">Title and description</h4>
             <div><label for="media-display-title">Display title</label><input class="form-input" id="media-display-title" maxlength="200" required /></div>
             <div><label for="media-original-title">Original title</label><input class="form-input" id="media-original-title" /></div>
             <div><label for="media-description">Description</label><textarea class="form-input" id="media-description" rows="3"></textarea></div>
+            <h4 class="metadata-section-heading">Credits and release details</h4>
             <div class="metadata-field-grid"><div><label for="media-year">Release year</label><input class="form-input" id="media-year" inputmode="numeric" /></div><div><label for="media-genre">Genre</label><input class="form-input" id="media-genre" placeholder="Drama, Sci-Fi" /></div><div><label for="media-director">Director</label><input class="form-input" id="media-director" /></div><div><label for="media-cast">Cast</label><input class="form-input" id="media-cast" placeholder="Names separated by commas" /></div><div><label for="media-rating">Content rating</label><input class="form-input" id="media-rating" /></div><div><label for="media-language">Language</label><input class="form-input" id="media-language" /></div></div>
             <div><label for="media-artwork">Artwork reference</label><input class="form-input" id="media-artwork" /></div>
             <div><label for="media-custom">Custom metadata (JSON)</label><textarea class="form-input" id="media-custom" rows="3">{}</textarea></div>
-            <div class="inventory-tools"><input class="form-input" id="media-rename" placeholder="New filename (keep extension)" /><button type="button" class="btn-info" id="media-rename-btn">Rename file</button></div>
-            <div class="inventory-tools"><input class="form-input" id="media-dir-rename" placeholder="Rename containing directory" /><button type="button" class="btn-info" id="media-dir-rename-btn">Rename directory</button></div>
             <div id="metadata-preview" class="metadata-preview" aria-live="polite"></div>
             <div class="manager-actions"><button type="submit" class="btn-play">Save details</button><button type="button" class="btn-info" id="metadata-preview-btn">Preview changes</button><select id="metadata-import-source" aria-label="Metadata source"><option value="resolved">Import resolved</option><option value="sidecar">Import JSON or NFO</option><option value="embedded">Import embedded tags</option></select><button type="button" class="btn-info" id="metadata-import-btn">Import metadata</button><button type="button" class="btn-info" id="metadata-export-json-btn">Export JSON sidecar</button><button type="button" class="btn-info" id="metadata-export-nfo-btn">Export NFO</button><button type="button" class="btn-info" id="metadata-embed-btn">Write embedded tags</button></div>
             <div id="media-edit-status" class="form-status" role="status"></div>

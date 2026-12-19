@@ -33,6 +33,8 @@
     modalItem = null,
     returnFocus = null,
     toastTimer;
+  const browseReturnKey = "sanflix_browse_return_v1";
+  let pendingBrowseRestore = null;
   const names = {
     all: "Your next great watch",
     movie: "Movies",
@@ -79,10 +81,56 @@
     return p?.percent > 2 && p?.percent < 95 ? "Resume" : "Play";
   }
   function play(item) {
-    window.location.href = `/player/${playable(item).id}`;
+    const returnTo = `${window.location.pathname}${window.location.search}${window.location.hash}`;
+    const browseState = {
+      url: returnTo,
+      filter,
+      query,
+      sort,
+      selectedLibrary,
+      selectedChannel,
+      selectedTags,
+      tagMatch,
+      scrollY: window.scrollY,
+      searchOpen: $("search-container").classList.contains("active"),
+      savedAt: Date.now(),
+    };
+    try { sessionStorage.setItem(browseReturnKey, JSON.stringify(browseState)); } catch (_) {}
+    window.location.href = `/player/${encodeURIComponent(playable(item).id)}?return_to=${encodeURIComponent(returnTo)}`;
+  }
+  function savedBrowseState() {
+    try {
+      const state = JSON.parse(sessionStorage.getItem(browseReturnKey) || "null");
+      if (!state || state.url !== `${window.location.pathname}${window.location.search}${window.location.hash}` || Date.now() - state.savedAt > 60 * 60 * 1000) return null;
+      return state;
+    } catch (_) { return null; }
+  }
+  function applyBrowseState(state) {
+    if (!state) return;
+    filter = names[state.filter] ? state.filter : "all";
+    query = String(state.query || "");
+    sort = ["default", "az", "za", "short"].includes(state.sort) ? state.sort : "default";
+    selectedLibrary = String(state.selectedLibrary || "");
+    selectedChannel = String(state.selectedChannel || "");
+    selectedTags = Array.isArray(state.selectedTags) ? state.selectedTags.map(String) : [];
+    tagMatch = state.tagMatch === "all" ? "all" : "any";
+    pendingBrowseRestore = state;
+  }
+  function restoreBrowsePosition() {
+    if (!pendingBrowseRestore) return;
+    const state = pendingBrowseRestore;
+    pendingBrowseRestore = null;
+    requestAnimationFrame(() => {
+      window.scrollTo?.({ top: Math.max(0, Number(state.scrollY) || 0), behavior: "instant" });
+      try { sessionStorage.removeItem(browseReturnKey); } catch (_) {}
+    });
   }
   function metadata(item) {
     const count = item.episodes?.length;
+    const fields = item.metadata || {};
+    const embedded = item.embedded_metadata || {};
+    const rawGenre = fields.genre || embedded.genre;
+    const genres = Array.isArray(rawGenre) ? rawGenre.join(", ") : rawGenre;
     return [
       item.category === "series"
         ? "TV Show"
@@ -90,10 +138,62 @@
           ? item.media_type === "audio"
             ? "Audio"
             : "Music video"
+          : item.category === "video"
+            ? "Video"
           : "Movie",
+      fields.year || embedded.year,
+      genres,
       count ? `${count} episode${count === 1 ? "" : "s"}` : durationLabel(item),
       qualityLabel(item),
     ].filter(Boolean);
+  }
+  function factsMarkup(facts) {
+    return facts
+      .filter(([, value]) => value !== undefined && value !== null && value !== "")
+      .map(([label, value]) => `<div><dt>${esc(label)}</dt><dd>${esc(String(value))}</dd></div>`)
+      .join("");
+  }
+  function titleFacts(item) {
+    const fields = item.metadata || {};
+    const embedded = item.embedded_metadata || {};
+    const first = (...values) => values.find((value) => value !== undefined && value !== null && value !== "");
+    const list = (value) => Array.isArray(value) ? value.filter(Boolean).join(", ") : value;
+    return [
+      ["Release year", first(fields.year, embedded.year)],
+      ["Original title", first(fields.original_title, item.original_title, embedded.original_title)],
+      ["Genre", list(first(fields.genre, embedded.genre))],
+      ["Director", fields.director],
+      ["Cast", list(fields.cast)],
+      ["Rating", fields.content_rating],
+      ["Language", first(fields.language, embedded.language)],
+      ["Library", item.library_name],
+    ];
+  }
+  function technicalFacts(item) {
+    const technical = item.technical || {};
+    const tracks = (items) => (items || []).map((track) => [
+      track.codec,
+      track.language,
+      track.channel_layout || (track.channels ? `${track.channels} channels` : ""),
+      track.title,
+      track.default ? "Default" : "",
+    ].filter(Boolean).join(" · ")).filter(Boolean).map((track, index) => `${index + 1}. ${track}`).join("\n");
+    const bitrate = Number(technical.bitrate);
+    const bitrateLabel = bitrate
+      ? bitrate >= 1000000 ? `${(bitrate / 1000000).toFixed(1)} Mbps` : `${Math.round(bitrate / 1000)} kbps`
+      : item.bitrate;
+    return [
+      ["File", item.filename || item.title],
+      ["File size", item.size],
+      ["Duration", durationLabel(item)],
+      ["Container", technical.container],
+      ["Resolution", technical.resolution || item.resolution],
+      ["Video codec", technical.video_codec || item.codec],
+      ["Frame rate", technical.frame_rate ? `${technical.frame_rate} fps` : ""],
+      ["Bitrate", bitrateLabel],
+      ["Audio tracks", tracks(technical.audio_tracks)],
+      ["Subtitle tracks", tracks(technical.subtitle_tracks)],
+    ];
   }
   function sorted(items) {
     const result = [...items];
@@ -154,7 +254,8 @@
       ),
     );
     const art = cardArt(item);
-    card.innerHTML = `<div class="card-thumbnail${art.fit ? " poster-fit" : ""}"${art.fit ? ` style="--art:url('${pathURL("/", art.src)}')"` : ""}><button class="card-open" aria-label="More info about ${esc(title)}"><span class="placeholder-thumb">${item.media_type === "audio" ? "♫" : "S"}</span>${art.src ? `<img src="${pathURL("/", art.src)}" alt="" loading="lazy" decoding="async">` : ""}<span class="card-shade"></span><span class="card-image-title">${esc(title)}</span></button>${qualityLabel(item) ? `<span class="card-quality">${qualityLabel(item)}</span>` : ""}${continuing ? `<div class="card-progress" aria-label="${Math.round(pct)}% watched"><div style="width:${pct}%"></div></div>` : ""}</div><div class="card-info"><div class="card-copy"><button class="card-title" title="${esc(title)}">${esc(title)}</button><p class="card-meta">${esc(continuing ? `${item.episode ? `S${item.season || 1} · E${item.episode} · ` : ""}${remaining} min left` : metadata(item).slice(0, 2).join(" · "))}</p></div><div class="card-actions"><button class="card-play-btn" aria-label="${playLabel(item)} ${esc(title)}">${icon("play")}</button><button class="card-fav ${saved(item) ? "active" : ""}" aria-label="${saved(item) ? "Remove from" : "Add to"} My List: ${esc(title)}" aria-pressed="${saved(item)}">${icon(saved(item) ? "check" : "plus")}</button></div></div>`;
+    const tagMarkup = (item.tags || []).slice(0, 3).map((tag) => `<span class="card-tag" style="--tag-color:${esc(tag.color || "#8b7cff")}">${esc(tag.name)}</span>`).join("");
+    card.innerHTML = `<div class="card-thumbnail${art.fit ? " poster-fit" : ""}"${art.fit ? ` style="--art:url('${pathURL("/", art.src)}')"` : ""}><button class="card-open" aria-label="More info about ${esc(title)}"><span class="placeholder-thumb">${item.media_type === "audio" ? "♫" : "S"}</span>${art.src ? `<img src="${pathURL("/", art.src)}" alt="" loading="lazy" decoding="async">` : ""}<span class="card-shade"></span><span class="card-image-title">${esc(title)}</span></button>${qualityLabel(item) ? `<span class="card-quality">${qualityLabel(item)}</span>` : ""}${continuing ? `<div class="card-progress" aria-label="${Math.round(pct)}% watched"><div style="width:${pct}%"></div></div>` : ""}</div><div class="card-info"><div class="card-copy"><button class="card-title" title="${esc(title)}">${esc(title)}</button><p class="card-meta">${esc(continuing ? `${item.episode ? `S${item.season || 1} · E${item.episode} · ` : ""}${remaining} min left` : metadata(item).slice(0, 4).join(" · "))}</p>${tagMarkup ? `<div class="card-tags">${tagMarkup}</div>` : ""}</div><div class="card-actions"><button class="card-play-btn" aria-label="${playLabel(item)} ${esc(title)}">${icon("play")}</button><button class="card-fav ${saved(item) ? "active" : ""}" aria-label="${saved(item) ? "Remove from" : "Add to"} My List: ${esc(title)}" aria-pressed="${saved(item)}">${icon(saved(item) ? "check" : "plus")}</button></div></div>`;
     card
       .querySelector(".card-open")
       .addEventListener("click", () => openModal(item));
@@ -385,11 +486,11 @@
     window.scrollTo?.({ top: 0, behavior: "instant" });
     window.history?.replaceState?.(null, "", "#" + filter);
   }
-  function setSearch(open) {
+  function setSearch(open, focus = true) {
     $("search-container").classList.toggle("active", open);
     $("search-toggle").setAttribute("aria-expanded", String(open));
     $("search-input").tabIndex = open ? 0 : -1;
-    if (open) $("search-input").focus();
+    if (open && focus) $("search-input").focus();
   }
   function renderHero() {
     const item = featured[heroIndex];
@@ -438,7 +539,7 @@
     $("detail-modal").classList.remove("hidden");
     $("detail-modal").scrollTop = 0;
     document.body.classList.add("modal-open");
-    document.querySelector(".file-details").open = false;
+    document.getElementById("modal-technical-details").open = true;
     $("modal-title").textContent = displayTitle(item);
     $("modal-category").textContent =
       item.category === "series"
@@ -453,18 +554,16 @@
     if (item.poster) poster.src = pathURL("/", item.poster);
     $("modal-meta").textContent = metadata(item).join(" · ");
     $("modal-description").textContent =
-      item.description ||
+      item.description || item.metadata?.description || item.embedded_metadata?.description ||
       (item.episodes
         ? `${item.episodes.length} episodes in your library. Choose a season below, or continue where you left off.`
         : "Ready when you are. Play now or save this title to My List.");
-    $("modal-file").textContent = [
-      item.filename || item.title,
-      item.resolution,
-      item.codec,
-      item.size,
-    ]
-      .filter((v) => v && v !== "Unknown")
-      .join(" · ");
+    $("modal-facts").innerHTML = factsMarkup(titleFacts(item));
+    const tags = (item.tags || []).map((tag) => `<span class="modal-tag-chip">${esc(tag.name)}</span>`).join("");
+    const itemChannels = (item.channels || []).map((channel) => `<span class="modal-tag-chip channel">${esc(channel.name)}</span>`).join("");
+    $("modal-tags").innerHTML = tags + itemChannels;
+    $("modal-tags").classList.toggle("hidden", !tags && !itemChannels);
+    $("modal-technical").innerHTML = factsMarkup(technicalFacts(item));
     $("modal-play").innerHTML = icon("play") + playLabel(item);
     $("modal-play").onclick = () => play(item);
     $("modal-fav").onclick = () => toggleFavorite(item);
@@ -594,7 +693,11 @@
     showNetworkLink();
     filter = String(window.location.hash || "").slice(1);
     if (!names[filter]) filter = "all";
-    setSearch(false);
+    const restoredBrowseState = savedBrowseState();
+    if (restoredBrowseState) applyBrowseState(restoredBrowseState);
+    $("search-input").value = query;
+    $("sort-select").value = sort;
+    setSearch(Boolean(query || restoredBrowseState?.searchOpen), false);
     document.querySelectorAll(".nav-link[data-filter]").forEach((link) =>
       link.addEventListener("click", (e) => {
         e.preventDefault();
@@ -604,6 +707,18 @@
     window.addEventListener("hashchange", () =>
       navigate(window.location.hash.slice(1)),
     );
+    window.addEventListener("pageshow", (event) => {
+      if (!event.persisted) return;
+      const state = savedBrowseState();
+      if (!state) return;
+      applyBrowseState(state);
+      $("search-input").value = query;
+      $("sort-select").value = sort;
+      setSearch(Boolean(query || state.searchOpen), false);
+      populateDiscoveryFilters();
+      render();
+      restoreBrowsePosition();
+    });
     window.addEventListener(
       "scroll",
       () => $("navbar").classList.toggle("scrolled", window.scrollY > 24),
@@ -737,6 +852,6 @@
       if (modalItem) updateModalFavorite();
     });
     setupSliders();
-    return load();
+    return load().then(restoreBrowsePosition);
   });
 })();

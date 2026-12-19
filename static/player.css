@@ -2,6 +2,10 @@
 body {
   padding: 0;
 }
+body.hide-episode-numbers #player-episode-number,
+body.hide-episode-numbers .ep-number {
+  display: none !important;
+}
 .player-controls {
   pointer-events: none;
 }
@@ -11,13 +15,8 @@ body {
   visibility: hidden;
 }
 .player-controls.visible .controls-top,
-.player-controls.visible .controls-bottom,
-.player-controls:focus-within .controls-top,
-.player-controls:focus-within .controls-bottom {
+.player-controls.visible .controls-bottom {
   visibility: visible;
-}
-.player-controls:focus-within {
-  opacity: 1;
 }
 .controls-top {
   padding: 24px 3vw;

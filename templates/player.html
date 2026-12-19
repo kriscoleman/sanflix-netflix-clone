@@ -137,8 +137,12 @@
         <div>
           <div class="player-title" id="player-title">Loading...</div>
           <div class="player-show-info" id="player-show-info"></div>
+          <div class="player-show-info" id="player-episode-number"></div>
           <div class="player-show-info" id="playback-mode" aria-live="polite"></div>
         </div>
+        <button class="ctrl-btn hidden" id="btn-episode-numbers" type="button" aria-label="Hide episode numbers" aria-pressed="false" title="Hide episode numbers">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z"></path><circle cx="12" cy="12" r="3"></circle></svg>
+        </button>
         {% include '_appearance_toggle.html' %}
       </div>
 
@@ -399,7 +403,7 @@
     </div>
 
     <div class="up-next hidden" id="up-next" role="status">
-      <div><span>UP NEXT</span><strong id="up-next-title"></strong></div>
+      <div><span id="up-next-label">UP NEXT</span><strong id="up-next-title"></strong></div>
       <button id="up-next-play" class="btn-play">Play next</button
       ><button id="up-next-cancel" class="btn-info">Stay here</button>
     </div>
@@ -408,6 +412,7 @@
     <script
       id="player-config"
       data-media-id="{{ media_id }}"
+      data-return-to="{{ return_to }}"
       src="/static/player.js"
     ></script>
   </body>

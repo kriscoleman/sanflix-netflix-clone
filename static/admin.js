@@ -72,6 +72,8 @@
       if (manager.categories.includes(previous)) category.value = previous;
       document.getElementById("bulk-tag-select").innerHTML = '<option value="">Choose tag to apply</option>' +
         manager.tags.map((tag) => `<option value="${esc(tag.id)}">${esc(tag.category)} · ${esc(tag.name)}</option>`).join("");
+      document.getElementById("media-item-tag-select").innerHTML = '<option value="">Choose a tag</option>' +
+        manager.tags.map((tag) => `<option value="${esc(tag.id)}">${esc(tag.category)} · ${esc(tag.name)}</option>`).join("");
       document.getElementById("tag-list").innerHTML = manager.tags.map((tag) => `<article class="manager-card"><div class="manager-card-copy"><strong><i class="tag-swatch" style="--tag-color:${esc(tag.color)}"></i>${esc(tag.name)}</strong><span>${esc(tag.category)} · ${tag.item_count || 0} items</span><span>${esc(tag.description || "")}</span></div><div class="manager-actions"><button class="btn-info" data-tag-action="edit" data-id="${esc(tag.id)}">Edit</button><button class="btn-info danger-action" data-tag-action="delete" data-id="${esc(tag.id)}">Delete</button></div></article>`).join("") || '<p class="muted">Create tags to organize your media.</p>';
     }
     function renderChannels() {
@@ -98,8 +100,30 @@
       const query = document.getElementById("inventory-search").value.trim().toLocaleLowerCase();
       const host = document.getElementById("inventory-list");
       const visible = manager.media.filter((item) => `${item.display_title || item.title} ${item.filename} ${item.library_name}`.toLocaleLowerCase().includes(query)).slice(0, 500);
-      host.innerHTML = visible.map((item) => `<article class="manager-card inventory-card"><label class="inventory-select"><input type="checkbox" data-inventory-select value="${esc(item.id)}" aria-label="Select ${esc(item.display_title || item.title)}" /></label><div class="manager-card-copy"><strong>${esc(item.display_title || item.title)}</strong><span>${esc(item.filename || "")} · ${esc(item.library_name || "Managed media")} · ${esc(item.size || "")}</span><span>${(item.tags || []).map((tag) => `<i class="tag-swatch" style="--tag-color:${esc(tag.color)}"></i>${esc(tag.name)}`).join(" ") || "No tags"}</span></div><div class="manager-actions"><button class="btn-info" data-media-edit="${esc(item.id)}">Edit details</button></div></article>`).join("") || '<p class="muted">No media items match.</p>';
+      host.innerHTML = visible.map((item) => {
+        const technical = item.technical || {};
+        const facts = [item.category, technical.resolution || item.resolution,
+          technical.video_codec || item.codec, item.duration, item.size].filter((value) => value && value !== "Unknown");
+        const tags = (item.tags || []).map((tag) => `<span><i class="tag-swatch" style="--tag-color:${esc(tag.color)}"></i>${esc(tag.name)}</span>`).join("") || "<span>No tags yet</span>";
+        const writable = Boolean(item.library_writable);
+        return `<article class="manager-card inventory-card"><label class="inventory-select"><input type="checkbox" data-inventory-select value="${esc(item.id)}" aria-label="Select ${esc(item.display_title || item.title)} for tagging" /><span>Tag</span></label><div class="manager-card-copy"><strong>${esc(item.display_title || item.title)}</strong><span>${esc(item.filename || "")} · ${esc(item.library_name || "Managed media")}</span><span class="inventory-facts">${facts.map(esc).join(" · ")}</span><span class="inventory-tag-list">${tags}</span></div><div class="manager-actions"><button class="btn-info" data-media-edit="${esc(item.id)}">Edit metadata</button><button class="btn-info" data-media-rename="${esc(item.id)}" ${writable ? "" : 'disabled title="This library is read-only"'}>Rename file</button></div></article>`;
+      }).join("") || '<p class="muted">No media items match.</p>';
       if (manager.media.length > visible.length) host.insertAdjacentHTML("beforeend", `<p class="muted">Showing ${visible.length} of ${manager.media.length}. Refine your search to see more.</p>`);
+      updateInventorySelection();
+    }
+    function updateInventorySelection() {
+      const count = document.querySelectorAll("[data-inventory-select]:checked").length;
+      document.getElementById("inventory-selection-count").textContent = `${count} selected`;
+      document.getElementById("bulk-tag-apply").disabled = count === 0 || !document.getElementById("bulk-tag-select").value;
+      const boxes = [...document.querySelectorAll("[data-inventory-select]")];
+      document.getElementById("inventory-select-visible").textContent = boxes.length && boxes.every((box) => box.checked) ? "Clear selection" : "Select visible";
+    }
+    function renderItemTagEditor() {
+      const host = document.getElementById("media-item-tags");
+      if (!selectedItem) { host.replaceChildren(); return; }
+      const assigned = selectedItem.tags || [];
+      host.innerHTML = assigned.map((tag) => `<span class="media-item-tag" style="--tag-color:${esc(tag.color || "#8b7cff")}">${esc(tag.name)}<button type="button" data-remove-item-tag="${esc(tag.id)}" aria-label="Remove ${esc(tag.name)} tag">×</button></span>`).join("") || '<span class="muted">No tags assigned yet.</span>';
+      document.getElementById("media-item-tag-add").disabled = manager.tags.length === 0;
     }
     async function loadManager() {
       try {
@@ -140,6 +164,7 @@
         document.getElementById(id).disabled = !library?.writable;
       });
       const parentPath = String(item.relative_path || "").split("/").slice(0, -1).join("/");
+      renderItemTagEditor();
       const directoryButton = document.getElementById("media-dir-rename-btn");
       directoryButton.disabled = !library?.writable || !parentPath;
       document.getElementById("media-dir-rename").placeholder = parentPath ? `Rename containing directory (${parentPath.split("/").pop()})` : "File is at the library root";
@@ -215,18 +240,70 @@
       } catch (error) { status("library-status", error.message, true); }
     });
     document.getElementById("inventory-search").addEventListener("input", renderInventory);
-    document.getElementById("inventory-list").addEventListener("click", (event) => {
+    document.getElementById("bulk-tag-select").addEventListener("change", updateInventorySelection);
+    document.getElementById("inventory-select-visible").addEventListener("click", () => {
+      const boxes = [...document.querySelectorAll("[data-inventory-select]")];
+      const shouldSelect = boxes.some((box) => !box.checked);
+      boxes.forEach((box) => { box.checked = shouldSelect; });
+      document.getElementById("inventory-select-visible").textContent = shouldSelect ? "Clear selection" : "Select visible";
+      updateInventorySelection();
+    });
+    document.getElementById("inventory-list").addEventListener("change", (event) => {
+      if (event.target.matches("[data-inventory-select]")) updateInventorySelection();
+    });
+    document.getElementById("inventory-list").addEventListener("click", async (event) => {
+      const renameButton = event.target.closest("[data-media-rename]");
+      if (renameButton) {
+        const item = manager.media.find((entry) => entry.id === renameButton.dataset.mediaRename);
+        if (!item) return;
+        const currentFilename = String(item.filename || item.title || "");
+        const extension = currentFilename.includes(".") ? currentFilename.split(".").pop() : "the existing";
+        const filename = window.prompt(`New filename for “${item.display_title || item.title}” (keep ${extension} extension):`, currentFilename);
+        if (filename === null || !filename.trim() || filename.trim() === item.filename) return;
+        if (!window.confirm(`Rename this file on disk to “${filename.trim()}”?`)) return;
+        try {
+          await api(`/api/admin/media/${encodeURIComponent(item.id)}/rename`, { method: "POST", body: { filename: filename.trim() } });
+          await loadManager();
+          status("inventory-status", `Renamed file to ${filename.trim()}.`);
+        } catch (error) { status("inventory-status", error.message, true); }
+        return;
+      }
       const button = event.target.closest("[data-media-edit]");
       if (!button) return;
       const item = manager.media.find((entry) => entry.id === button.dataset.mediaEdit);
       if (item) showMediaEditor(item);
     });
+    document.getElementById("media-item-tag-add").addEventListener("click", async () => {
+      const tagId = document.getElementById("media-item-tag-select").value;
+      if (!selectedItem || !tagId) { status("media-edit-status", "Choose a tag first.", true); return; }
+      try {
+        await api("/api/admin/tags/assign", { method: "POST", body: { item_ids: [selectedItem.id], tag_ids: [tagId], mode: "add" } });
+        const itemId = selectedItem.id;
+        await loadManager();
+        selectedItem = manager.media.find((item) => item.id === itemId) || selectedItem;
+        renderItemTagEditor();
+        document.getElementById("media-item-tag-select").value = "";
+        status("media-edit-status", "Tag added to this item.");
+      } catch (error) { status("media-edit-status", error.message, true); }
+    });
+    document.getElementById("media-item-tags").addEventListener("click", async (event) => {
+      const button = event.target.closest("[data-remove-item-tag]");
+      if (!button || !selectedItem) return;
+      try {
+        await api("/api/admin/tags/assign", { method: "POST", body: { item_ids: [selectedItem.id], tag_ids: [button.dataset.removeItemTag], mode: "remove" } });
+        const itemId = selectedItem.id;
+        await loadManager();
+        selectedItem = manager.media.find((item) => item.id === itemId) || selectedItem;
+        renderItemTagEditor();
+        status("media-edit-status", "Tag removed from this item.");
+      } catch (error) { status("media-edit-status", error.message, true); }
+    });
     document.getElementById("bulk-tag-apply").addEventListener("click", async () => {
       const itemIds = [...document.querySelectorAll("[data-inventory-select]:checked")].map((box) => box.value);
       const tagId = document.getElementById("bulk-tag-select").value;
-      if (!itemIds.length || !tagId) { status("tag-status", "Select media items and a tag first.", true); showManagerTab("tags"); return; }
-      try { await api("/api/admin/tags/assign", { method: "POST", body: { item_ids: itemIds, tag_ids: [tagId], mode: "add" } }); await loadManager(); status("tag-status", `Applied tag to ${itemIds.length} item${itemIds.length === 1 ? "" : "s"}.`); }
-      catch (error) { status("tag-status", error.message, true); }
+      if (!itemIds.length || !tagId) { status("inventory-status", "Check one or more items and choose a tag.", true); return; }
+      try { await api("/api/admin/tags/assign", { method: "POST", body: { item_ids: itemIds, tag_ids: [tagId], mode: "add" } }); await loadManager(); status("inventory-status", `Applied tag to ${itemIds.length} item${itemIds.length === 1 ? "" : "s"}.`); }
+      catch (error) { status("inventory-status", error.message, true); }
     });
     document.getElementById("media-edit-form").addEventListener("submit", async (event) => {
       event.preventDefault();

@@ -401,7 +401,12 @@ def index():
 @app.get('/player/<media_id>')
 def player(media_id):
     find_item(media_id)
-    return render_template('player.html', media_id=media_id)
+    return_to = request.args.get('return_to', '/')
+    parsed_return = urlsplit(return_to)
+    if (not return_to.startswith('/') or return_to.startswith('//') or parsed_return.scheme or
+            parsed_return.netloc or '\\' in return_to or any(ord(char) < 32 for char in return_to)):
+        return_to = '/'
+    return render_template('player.html', media_id=media_id, return_to=return_to)
 
 @app.get('/api/network')
 def api_network():

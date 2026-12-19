@@ -250,6 +250,17 @@ class MediaManagementTests(unittest.TestCase):
         self.assertNotIn(str(root), response.headers.get("Content-Disposition", ""))
         response.close()
 
+    def test_player_return_target_is_local_and_preserves_browse_url(self):
+        root = self.root / "player"; root.mkdir()
+        library = self.add_library("Player", root)
+        item = self.put_catalog_item(library, "Return.mp4")
+        response = self.client.get(
+            f"/player/{item['id']}?return_to=%2F%3Fsource%3Dmovies%23movie")
+        self.assertEqual(response.status_code, 200)
+        self.assertIn('data-return-to="/?source=movies#movie"', response.get_data(as_text=True))
+        external = self.client.get(f"/player/{item['id']}?return_to=https%3A%2F%2Fevil.example")
+        self.assertIn('data-return-to="/"', external.get_data(as_text=True))
+
 
 if __name__ == "__main__":
     unittest.main()

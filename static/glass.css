@@ -352,6 +352,15 @@
   color: #b3b9cc;
   line-height: 1.65;
 }
+.glass-ui .card-tags { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 5px; }
+.glass-ui .card-tag { padding: 3px 7px; border: 1px solid color-mix(in srgb, var(--tag-color) 60%, transparent); border-radius: 999px; background: color-mix(in srgb, var(--tag-color) 16%, transparent); color: #e4e5f0; font-size: 9px; line-height: 1.2; }
+.glass-ui .modal-facts { grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); }
+.glass-ui .modal-facts > div { border-color: #ffffff20; background: #ffffff08; }
+.glass-ui .modal-facts dt { color: var(--text-muted); }
+.glass-ui .modal-facts dd { color: var(--text-primary); white-space: pre-line; }
+.glass-ui .modal-tag-chip { border-color: #c4cfff3d; background: #c4cfff10; color: var(--text-secondary); }
+.glass-ui .modal-tag-chip.channel { border-style: dashed; color: #c9c2ff; }
+.glass-ui .file-details { border-color: #ffffff20; color: var(--text-secondary); }
 .glass-ui .card-quality {
   border-radius: 7px;
   padding: 5px 6px;
@@ -569,6 +578,21 @@
 .glass-ui .inventory-tools > .form-input { flex: 1 1 210px; }
 .glass-ui .inventory-select { display: grid; place-items: center; margin: 0 !important; }
 .glass-ui .inventory-select input { width: 18px !important; height: 18px; accent-color: #9c91ff; }
+.glass-ui .inventory-select span { color: var(--text-muted); font-size: 10px; }
+.glass-ui .inventory-selection-count { flex: 0 0 auto; color: var(--text-muted); font-size: 12px; }
+.glass-ui .manager-quick-tools { margin: 14px 0; padding: 14px; border: 1px solid #ffffff1a; border-radius: 14px; background: #ffffff05; }
+.glass-ui .manager-quick-tools h4,
+.glass-ui .metadata-section-heading { margin: 0 0 8px; color: var(--text-primary); font-size: 15px; }
+.glass-ui .manager-quick-tools > .muted { margin: 0 0 10px; color: var(--text-muted); font-size: 12px; }
+.glass-ui .manager-quick-tools .manager-field-label { flex: 0 0 150px; align-self: center; margin: 0; }
+.glass-ui .manager-quick-tools .inventory-tools { align-items: end; }
+.glass-ui .media-item-tags { display: flex; flex-wrap: wrap; gap: 7px; min-height: 28px; margin: 8px 0; }
+.glass-ui .media-item-tag { display: inline-flex; align-items: center; gap: 6px; padding: 5px 9px; border: 1px solid var(--tag-color, #8b7cff); border-radius: 999px; background: color-mix(in srgb, var(--tag-color, #8b7cff) 17%, transparent); color: var(--text-primary); font-size: 12px; }
+.glass-ui .media-item-tag button { padding: 0; border: 0; background: transparent; color: inherit; cursor: pointer; }
+.glass-ui .inventory-card .manager-actions { flex: 0 0 auto; }
+.glass-ui .inventory-card .manager-actions button { min-width: 98px; }
+.glass-ui .inventory-card .inventory-tag-list { display: flex; flex-wrap: wrap; gap: 4px 10px; color: var(--text-muted); font-size: 11px; }
+.glass-ui .metadata-section-heading { margin-top: 18px; padding-top: 14px; border-top: 1px solid #ffffff16; }
 .glass-ui .tag-swatch { display: inline-block; width: 9px; height: 9px; margin: 0 5px 0 1px; border-radius: 50%; background: var(--tag-color, #8b7cff); }
 .glass-ui .metadata-preview { margin: 10px 0; padding: 11px 13px; border-radius: 12px; background: #c4cfff0b; color: var(--text-secondary); font-size: 12px; overflow-wrap: anywhere; }
 .glass-ui .manager-field-label { display: block; margin-bottom: 7px; color: #d0d5e3; font-size: 13px; }
