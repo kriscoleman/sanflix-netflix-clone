@@ -487,27 +487,22 @@
 
             let playerTags = null;
             async function setupPlayerManageTools() {
-                const select = document.getElementById('player-tag-select');
                 const status = document.getElementById('player-manage-status');
                 if (playerTags === null) {
                     try { playerTags = await requestJSON('/api/tags'); }
                     catch (error) { playerTags = []; status.textContent = error.message; }
-                    select.innerHTML = '<option value="">Choose tag</option>' + playerTags.map(tag => `<option value="${escapeHTML(tag.id)}">${escapeHTML(tag.name)}</option>`).join('');
                     document.getElementById('player-rename').value = mediaData.filename || '';
                     renderPlayerTags();
                 }
             }
             function renderPlayerTags() {
-                document.getElementById('player-tags').innerHTML = (mediaData.tags || []).map(tag => `<button type="button" class="modal-tag-chip" data-player-remove-tag="${escapeHTML(tag.id)}">${escapeHTML(tag.name)} ×</button>`).join('') || '<span>No tags assigned</span>';
+                const assigned = new Set((mediaData.tags || []).map(tag => tag.id));
+                document.getElementById('player-tags').innerHTML = (playerTags || []).map(tag => `<button type="button" class="tag-chip-toggle${assigned.has(tag.id) ? ' selected' : ''}" data-player-tag="${escapeHTML(tag.id)}" aria-pressed="${assigned.has(tag.id)}">${escapeHTML(tag.name)}</button>`).join('') || '<span>No tags created yet.</span>';
             }
-            document.getElementById('player-tag-add').addEventListener('click', async () => {
-                const id = document.getElementById('player-tag-select').value; if (!id) return;
-                try { await requestJSON('/api/admin/tags/assign', {method:'POST', body:{item_id:mediaId, tag_ids:[id], mode:'add'}}); mediaData.tags = [...(mediaData.tags || []), playerTags.find(tag => tag.id === id)]; renderPlayerTags(); document.getElementById('player-manage-status').textContent = 'Tag added.'; }
-                catch (error) { document.getElementById('player-manage-status').textContent = error.message; }
-            });
             document.getElementById('player-tags').addEventListener('click', async event => {
-                const button = event.target.closest('[data-player-remove-tag]'); if (!button) return;
-                try { await requestJSON('/api/admin/tags/assign', {method:'POST', body:{item_id:mediaId, tag_ids:[button.dataset.playerRemoveTag], mode:'remove'}}); mediaData.tags = (mediaData.tags || []).filter(tag => tag.id !== button.dataset.playerRemoveTag); renderPlayerTags(); }
+                const button = event.target.closest('[data-player-tag]'); if (!button) return;
+                const id = button.dataset.playerTag, selected = (mediaData.tags || []).some(tag => tag.id === id), mode = selected ? 'remove' : 'add';
+                try { await requestJSON('/api/admin/tags/assign', {method:'POST', body:{item_id:mediaId, tag_ids:[id], mode}}); mediaData.tags = selected ? (mediaData.tags || []).filter(tag => tag.id !== id) : [...(mediaData.tags || []), playerTags.find(tag => tag.id === id)]; renderPlayerTags(); }
                 catch (error) { document.getElementById('player-manage-status').textContent = error.message; }
             });
             document.getElementById('player-rename-btn').addEventListener('click', async () => {

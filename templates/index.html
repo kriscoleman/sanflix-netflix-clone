@@ -36,6 +36,7 @@
         ><a href="/hub" class="nav-link">Hub</a>
       </nav>
       <div class="nav-right">
+        <button class="nav-link tab-settings-button" id="tab-settings-button" type="button" aria-label="Configure tabs" title="Configure tabs">⚙</button>
         <div class="search-container" id="search-container">
           <button
             class="search-toggle icon-button"
@@ -85,7 +86,7 @@
       ><a href="#photo" class="nav-link" data-filter="photo">Photos</a
       ><a href="#hub" class="nav-link" data-filter="hub">Collections</a>
     </nav>
-    <details class="tab-settings"><summary>Configure tabs</summary><div id="tab-settings-options"></div></details>
+    <div class="tab-settings-modal hidden" id="tab-settings-modal" role="dialog" aria-modal="true" aria-labelledby="tab-settings-title"><div class="tab-settings-card"><button id="tab-settings-close" class="modal-close" type="button" aria-label="Close tab settings">×</button><h2 id="tab-settings-title">Configure tabs</h2><p>Choose which sections appear in navigation.</p><div id="tab-settings-options"></div></div></div>
     <section class="hero" id="hero" aria-label="Featured in your library">
       <div class="hero-background" id="hero-bg"></div>
       <div class="hero-gradient"></div>
@@ -273,7 +274,7 @@
         <div class="modal-body" id="modal-body">
           <img class="modal-poster hidden" id="modal-poster" alt="" />
           <p class="eyebrow" id="modal-category"></p>
-          <h2 id="modal-title" class="modal-title"></h2>
+          <h2 id="modal-title" class="modal-title" contenteditable="true" aria-label="Edit filename" title="Click title to rename; press Enter to save"></h2>
           <div id="modal-meta" class="modal-meta"></div>
           <div class="modal-actions">
             <button class="btn-play" id="modal-play">▶ Play</button
@@ -302,17 +303,9 @@
           <p id="modal-description" class="modal-description"></p>
           <dl id="modal-facts" class="modal-facts" aria-label="Title metadata"></dl>
           <div id="modal-tags" class="modal-tags" aria-label="Tags and channels"></div>
-          <details class="file-details"><summary>Manage this file</summary>
-            <div class="inventory-tools"><select id="browse-tag-select" aria-label="Choose tag"><option value="">Choose tag</option></select><button type="button" class="btn-info" id="browse-tag-add">Add tag</button></div>
-            <div id="browse-tag-assigned" class="modal-tags"></div>
-            <div class="inventory-tools"><input class="form-input" id="browse-rename" aria-label="New filename" placeholder="New filename"/><button type="button" class="btn-info" id="browse-rename-btn">Rename file</button></div>
-            <div id="browse-manage-status" class="form-status" role="status"></div>
-          </details>
           <details class="file-details browse-manage-tools">
-            <summary>Manage this file</summary>
-            <div class="inventory-tools"><select id="browse-tag-select" aria-label="Choose tag"><option value="">Choose tag</option></select><button type="button" class="btn-info" id="browse-tag-add">Add tag</button></div>
-            <div id="browse-tag-assigned" class="modal-tags"></div>
-            <div class="inventory-tools"><input class="form-input" id="browse-rename" aria-label="New filename" placeholder="New filename"/><button type="button" class="btn-info" id="browse-rename-btn">Rename file</button></div>
+            <summary>File tags</summary>
+            <div id="browse-tag-picker" class="tag-chip-picker"></div>
             <div id="browse-manage-status" class="form-status" role="status"></div>
           </details>
           <div class="modal-episodes hidden" id="modal-episodes">

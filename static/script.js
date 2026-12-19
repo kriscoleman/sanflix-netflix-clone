@@ -579,18 +579,16 @@
         ? `${item.episodes.length} episodes in your library. Choose a season below, or continue where you left off.`
         : "Ready when you are. Play now or save this title to My List.");
     $("modal-facts").innerHTML = factsMarkup(titleFacts(item));
-    const tags = (item.tags || []).map((tag) => `<span class="modal-tag-chip">${esc(tag.name)}</span>`).join("");
+    const displayTags = (item.tags || []).map((tag) => `<span class="modal-tag-chip">${esc(tag.name)}</span>`).join("");
     const itemChannels = (item.channels || []).map((channel) => `<span class="modal-tag-chip channel">${esc(channel.name)}</span>`).join("");
-    $("modal-tags").innerHTML = tags + itemChannels;
-    $("modal-tags").classList.toggle("hidden", !tags && !itemChannels);
-    const tagSelect = $("browse-tag-select");
-    tagSelect.innerHTML = '<option value="">Choose tag</option>' + tags.map((tag) => `<option value="${esc(tag.id)}">${esc(tag.name)}</option>`).join("");
-    $("browse-rename").value = item.filename || "";
-    const renderAssigned = () => { $("browse-tag-assigned").innerHTML = (item.tags || []).map((tag) => `<button type="button" class="modal-tag-chip" data-browse-remove-tag="${esc(tag.id)}">${esc(tag.name)} ×</button>`).join("") || "<span>No tags assigned</span>"; };
-    renderAssigned();
-    $("browse-tag-add").onclick = async () => { const tagId = tagSelect.value; if (!tagId) return; try { await requestJSON("/api/admin/tags/assign", { method: "POST", headers: Sanflix.csrfHeaders(), body: { item_id: item.id, tag_ids: [tagId], mode: "add" } }); await load(); item.tags = media.find((entry) => entry.id === item.id)?.tags || item.tags; renderAssigned(); $("browse-manage-status").textContent = "Tag added."; } catch (error) { $("browse-manage-status").textContent = error.message; } };
-    $("browse-tag-assigned").onclick = async (event) => { const button = event.target.closest("[data-browse-remove-tag]"); if (!button) return; try { await requestJSON("/api/admin/tags/assign", { method: "POST", headers: Sanflix.csrfHeaders(), body: { item_id: item.id, tag_ids: [button.dataset.browseRemoveTag], mode: "remove" } }); await load(); item.tags = media.find((entry) => entry.id === item.id)?.tags || []; renderAssigned(); } catch (error) { $("browse-manage-status").textContent = error.message; } };
-    $("browse-rename-btn").onclick = async () => { try { await requestJSON(`/api/admin/media/${encodeURIComponent(item.id)}/rename`, { method: "POST", headers: Sanflix.csrfHeaders(), body: { filename: $("browse-rename").value } }); $("browse-manage-status").textContent = "File renamed."; await load(); } catch (error) { $("browse-manage-status").textContent = error.message; } };
+    $("modal-tags").innerHTML = displayTags + itemChannels;
+    $("modal-tags").classList.toggle("hidden", !displayTags && !itemChannels);
+    const renderTagChips = () => { const assigned = new Set((item.tags || []).map(tag => tag.id)); $("browse-tag-picker").innerHTML = tags.map(tag => `<button type="button" class="tag-chip-toggle${assigned.has(tag.id) ? " selected" : ""}" data-tag-id="${esc(tag.id)}" aria-pressed="${assigned.has(tag.id)}">${esc(tag.name)}</button>`).join("") || '<span class="muted">Create tags in Manage → Tags first.</span>'; };
+    renderTagChips();
+    $("browse-tag-picker").onclick = async event => { const chip = event.target.closest("[data-tag-id]"); if (!chip) return; const tagId = chip.dataset.tagId; const mode = chip.classList.contains("selected") ? "remove" : "add"; try { await requestJSON("/api/admin/tags/assign", {method:"POST",headers:Sanflix.csrfHeaders(),body:{item_id:item.id,tag_ids:[tagId],mode}}); item.tags = mode === "add" ? [...(item.tags || []), tags.find(tag => tag.id === tagId)] : (item.tags || []).filter(tag => tag.id !== tagId); renderTagChips(); $("modal-tags").innerHTML = (item.tags || []).map(tag => `<span class="modal-tag-chip">${esc(tag.name)}</span>`).join(""); } catch(error) { $("browse-manage-status").textContent = error.message; } };
+    const titleField = $("modal-title"); titleField.contentEditable = "true"; titleField.title = "Edit filename, then press Enter";
+    titleField.onkeydown = event => { if (event.key === "Enter") { event.preventDefault(); titleField.blur(); } };
+    titleField.onblur = async () => { const typed = titleField.textContent.trim(); if (!typed || typed === displayTitle(item)) return; const ext = (item.filename || "").match(/\.[^.]+$/)?.[0] || ""; const filename = typed.endsWith(ext) ? typed : typed + ext; try { await requestJSON(`/api/admin/media/${encodeURIComponent(item.id)}/rename`, {method:"POST",headers:Sanflix.csrfHeaders(),body:{filename}}); item.filename = filename; item.title = typed.replace(/\.[^.]+$/, ""); item.display_title = item.title; await load(); titleField.textContent = item.title; $("browse-manage-status").textContent = "Filename updated."; } catch(error) { titleField.textContent = displayTitle(item); $("browse-manage-status").textContent = error.message; } };
     $("modal-technical").innerHTML = factsMarkup(technicalFacts(item));
     $("modal-play").innerHTML = icon("play") + playLabel(item);
     $("modal-play").onclick = () => play(item);
@@ -722,7 +720,9 @@
     const tabLinks = [...document.querySelectorAll(".category-tabs .nav-link[data-filter]")];
     let tabPrefs = {}; try { tabPrefs = JSON.parse(localStorage.getItem(tabPrefsKey) || "{}"); } catch (_) {}
     const options = $("tab-settings-options");
-    tabLinks.forEach(link => { const key = link.dataset.filter; const label = link.textContent.trim(); const row = document.createElement("label"); row.innerHTML = `<input type="checkbox" ${tabPrefs[key] === false ? "" : "checked"}> ${esc(label)}`; const input = row.querySelector("input"); input.onchange = () => { tabPrefs[key] = input.checked; localStorage.setItem(tabPrefsKey, JSON.stringify(tabPrefs)); link.classList.toggle("hidden", !input.checked); }; options.appendChild(row); link.classList.toggle("hidden", tabPrefs[key] === false); });
+    tabLinks.forEach(link => { const key = link.dataset.filter; const label = link.textContent.trim(); const row = document.createElement("label"); row.className = "tab-setting-option"; row.innerHTML = `<input type="checkbox" ${tabPrefs[key] === false ? "" : "checked"}> ${esc(label)}`; const input = row.querySelector("input"); input.onchange = () => { tabPrefs[key] = input.checked; localStorage.setItem(tabPrefsKey, JSON.stringify(tabPrefs)); document.querySelectorAll(`.nav-link[data-filter="${key}"]`).forEach(node => node.classList.toggle("hidden", !input.checked)); }; options.appendChild(row); document.querySelectorAll(`.nav-link[data-filter="${key}"]`).forEach(node => node.classList.toggle("hidden", tabPrefs[key] === false)); });
+    $("tab-settings-button").onclick = () => $("tab-settings-modal").classList.remove("hidden"); $("tab-settings-close").onclick = () => $("tab-settings-modal").classList.add("hidden");
+    $("tab-settings-modal").addEventListener("click", event => { if (event.target === $("tab-settings-modal")) $("tab-settings-modal").classList.add("hidden"); });
     $("gallery-prev").onclick = () => moveGallery(-1); $("gallery-next").onclick = () => moveGallery(1); $("gallery-close").onclick = () => $("photo-gallery").classList.add("hidden");
     $("gallery-fit").onclick = () => { galleryZoomed = false; renderGallery(); }; $("gallery-zoom").onclick = () => { galleryZoomed = !galleryZoomed; renderGallery(); };
     $("gallery-fullscreen").onclick = async () => { try { if (!document.fullscreenElement) await $("photo-gallery").requestFullscreen(); else await document.exitFullscreen(); } catch (_) {} };
