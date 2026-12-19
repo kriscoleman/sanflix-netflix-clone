@@ -2,20 +2,33 @@
 
 import re
 import unittest
+from pathlib import Path
+from tempfile import TemporaryDirectory
 from unittest.mock import patch
+
+from flask import Flask
 
 import sanflix_test_env  # noqa: F401
 import app
 import modern_ui
 
 
-@unittest.skipUnless(modern_ui.available(), "Build the Astro frontend with bun run build:ui.")
 class ModernUiTests(unittest.TestCase):
     def setUp(self):
         settings = patch.dict(app.app.config, SANFLIX_UI="modern", TESTING=True, LOCAL_BYPASS=True)
         settings.start()
         self.addCleanup(settings.stop)
         self.client = app.app.test_client()
+
+    def test_bundled_ui_is_available_without_a_local_build(self):
+        with TemporaryDirectory() as folder, patch.dict("os.environ", SANFLIX_UI_PREBUILT="0"):
+            with patch.object(modern_ui, "DIST", Path(folder)):
+                server = Flask(__name__)
+                modern_ui.init_app(server)
+            with server.app_context():
+                self.assertTrue(modern_ui.available())
+                template = server.jinja_env.get_template("modern/index.html")
+                self.assertEqual(Path(template.filename), modern_ui.PREBUILT / "index.html")
 
     def test_routes_render_and_load_built_assets(self):
         for path in ("/", "/login", "/youtube", "/hub"):

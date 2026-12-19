@@ -9,12 +9,13 @@
     "node": ">=18"
   },
   "scripts": {
-    "dev": "bun scripts/dev.cjs",
+    "dev": "node scripts/dev.cjs",
     "build:ui": "bun scripts/dev.cjs --build-only",
-    "dev:ui": "bun scripts/dev.cjs",
-    "start": "bun scripts/dev.cjs --lan",
-    "setup": "bun scripts/dev.cjs --setup-only",
-    "hls": "bun scripts/dev.cjs --hls",
+    "build:prebuilt": "bun scripts/dev.cjs --build-prebuilt",
+    "dev:ui": "node scripts/dev.cjs",
+    "start": "node scripts/dev.cjs --lan",
+    "setup": "node scripts/dev.cjs --setup-only",
+    "hls": "node scripts/dev.cjs --hls",
     "test": "node --test tests/*.test.cjs",
     "test:e2e": "node tests/e2e/hub-p2p.e2e.cjs"
   },

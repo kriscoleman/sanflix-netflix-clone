@@ -1,7 +1,8 @@
 #!/usr/bin/env node
-/* Run with bun run dev to install and build the UI, prepare Python, and start Flask.
+/* Run with bun run dev to build the UI or npm run dev to use the bundled UI.
  *
- * Options: --lan --no-open --no-scan --setup-only --build-only --classic --port <n> --hls
+ * Options: --lan --no-open --no-scan --setup-only --build-only --build-prebuilt
+ *          --prebuilt --classic --port <n> --hls
  * Environment: PYTHON (path to a specific Python), SANFLIX_PORT, SANFLIX_HOST.
  */
 const { spawn, spawnSync } = require("node:child_process");
@@ -17,6 +18,10 @@ const flag = (name) => args.includes(name);
 const option = (name) => { const i = args.indexOf(name); return i >= 0 ? args[i + 1] : undefined; };
 const WINDOWS = process.platform === "win32";
 const DEFAULT_DEV_PORT = 5100;
+// Bun's package runner can use system Node to execute this file.
+const bunRunner = process.env.npm_config_user_agent?.startsWith("bun/") ? process.env.npm_execpath : null;
+const bun = process.versions.bun ? process.execPath : bunRunner;
+const PREBUILT_DIR = path.join("frontend", "prebuilt");
 
 const say = (text = "") => console.log(text);
 const step = (text) => console.log(`\n▶ ${text}`);
@@ -49,16 +54,17 @@ function run(python, argv, options = {}) {
   return spawnSync(python.command, [...python.prefix, ...argv], { cwd: ROOT, stdio: "inherit", ...options });
 }
 
-function buildFrontend() {
-  const bun = process.versions.bun ? process.execPath : "bun";
+function buildFrontend(outputDir = null) {
   const options = { cwd: ROOT, stdio: "inherit" };
   step("Installing frontend dependencies");
-  const installed = spawnSync(bun, ["install", "--frozen-lockfile"], options);
+  const installed = spawnSync(bun || "bun", ["install", "--frozen-lockfile"], options);
   if (installed.error?.code === "ENOENT") fail("Bun was not found. Install it from https://bun.sh/.");
   if (installed.status !== 0) fail("Installing frontend dependencies failed. See the Bun output above.");
 
   step("Building the Astro interface");
-  const built = spawnSync(bun, ["--bun", "run", "astro", "build"], options);
+  const build = ["--bun", "run", "astro", "build"];
+  if (outputDir) build.push("--outDir", outputDir);
+  const built = spawnSync(bun || "bun", build, options);
   if (built.status !== 0) fail("The Astro build failed. See the output above.");
 }
 
@@ -114,10 +120,21 @@ function openBrowser(url) {
 async function main() {
   say("SANFLIX — your library, your cinema");
 
-  const buildOnly = flag("--build-only");
+  if (flag("--build-prebuilt")) return buildFrontend(PREBUILT_DIR);
+  if (flag("--build-only")) return buildFrontend();
+
   const classic = flag("--classic") || (!flag("--modern") && process.env.SANFLIX_UI === "classic");
-  if (buildOnly || !classic) buildFrontend();
-  if (buildOnly) return;
+  const prebuilt = flag("--prebuilt") || !bun;
+  if (!classic) {
+    if (prebuilt) {
+      if (!fs.existsSync(path.join(ROOT, PREBUILT_DIR, "index.html"))) {
+        fail("The bundled Astro interface is missing. Update your checkout or regenerate it with bun run build:prebuilt.");
+      }
+      step("Using the bundled Astro interface");
+    } else {
+      buildFrontend();
+    }
+  }
 
   const venvDir = path.join(ROOT, ".venv");
   const venvPython = path.join(venvDir, WINDOWS ? "Scripts" : "bin", WINDOWS ? "python.exe" : "python");
@@ -169,6 +186,7 @@ async function main() {
   const toolPath = WINDOWS && process.env.LOCALAPPDATA ? path.join(process.env.LOCALAPPDATA, "ffmpegio", "ffmpeg-downloader", "ffmpeg", "bin") : "";
   const childEnv = { ...process.env, PYTHONIOENCODING: "utf-8", PATH: toolPath && fs.existsSync(toolPath) ? toolPath + path.delimiter + process.env.PATH : process.env.PATH };
   childEnv.SANFLIX_UI = classic ? "classic" : "modern";
+  childEnv.SANFLIX_UI_PREBUILT = prebuilt ? "1" : "0";
   for (const folder of ["media/movies", "media/series", "media/music", "database", "thumbnails"]) fs.mkdirSync(path.join(ROOT, folder), { recursive: true });
   const hasFfmpeg = ["ffmpeg", "ffprobe"].every((tool) => spawnSync(tool, ["-version"], { stdio: "ignore", env: childEnv }).status === 0);
   if (!hasFfmpeg) {
@@ -181,7 +199,7 @@ async function main() {
     const scan = run(python, ["scan_media.py"], { env: childEnv });
     if (scan.status !== 0) warn("The scan reported a problem. The app will still start; your previous catalogue (if any) was kept.");
   }
-  if (flag("--setup-only")) { say("\nSetup finished. Start the app with bun run dev."); return; }
+  if (flag("--setup-only")) { say(`\nSetup finished. Start the app with ${bun ? "bun" : "npm"} run dev.`); return; }
 
   // ---------- 6. server ----------
   const lan = flag("--lan") || process.env.npm_lifecycle_event === "start";

@@ -22,6 +22,18 @@ To watch from another device on your network, start with `bun run dev --lan`. Op
 
 Choose **Classic interface** in the library menu to switch in your browser. **Try the new Sanflix** in the classic footer switches back. Browser choices take precedence over the server default.
 
+### macOS Catalina (Intel)
+
+Install the Python 3.14 macOS installer and use your existing Node.js installation with npm. [Python macOS downloads](https://www.python.org/downloads/macos/)
+
+From the repository root, run the npm script directly. It uses the bundled Astro build and starts Flask with the UI and API on the same address. You can skip `npm install`.
+
+```sh
+npm run dev
+```
+
+Open the URL printed by Sanflix, usually `http://127.0.0.1:5100`. For the modern interface, use Firefox 128 or later or Chrome 111 or later. [Tailwind browser compatibility](https://tailwindcss.com/docs/compatibility)
+
 ## Add media
 
 Place files in `media/movies`, `media/series`, or `media/music` before starting Sanflix. Use a filename such as `Show.S01E01.mkv` so episodes group by season. You can also upload a file from **Library menu → Manage library → Add media** or rerun the scanner from the launcher’s Python environment.
@@ -69,6 +81,8 @@ Docker defaults to the Astro interface. Set `SANFLIX_UI=classic` in `sanflix.env
 | `hubroom.py`, `localgram.py`, `youtube_catalog.py` | Hub signaling, private title links, and YouTube discovery |
 
 To build the frontend without starting a server, run `bun run build:ui`. With the Python dependencies installed, run `python -m unittest discover -s tests -p test_modern_ui.py` to check that Flask can render and serve the build. To use the build with a standalone Waitress server, set `SANFLIX_UI=modern` in `sanflix.env` and run `python serve.py`.
+
+When changing Astro pages or styles, run `bun run build:prebuilt` and commit the updated `frontend/prebuilt/` bundle with the source changes. Use `bun run dev --prebuilt` to try the bundled interface locally.
 
 ## Credits
 

@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@source not "../../prebuilt";
 
 @theme {
   --font-sans: "Inter Variable", system-ui, sans-serif;
