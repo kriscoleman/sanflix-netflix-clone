@@ -1,0 +1,100 @@
+---
+import Icon from "./Icon.astro";
+
+const durations = [1, 2, 3.5, 5, 8, 15, 30, 60];
+const controls = [
+  { action: "previous", label: "Previous photo", key: "←", shortcut: "ArrowLeft", icon: "chevron-left" },
+  { action: "autoplay", label: "Play or pause slideshow", key: "P / Space", shortcut: "P Space", icon: "play-solid" },
+  { action: "next", label: "Next photo", key: "→", shortcut: "ArrowRight", icon: "chevron-right" },
+  { action: "fit", label: "Fit to screen", key: "0", shortcut: "0", text: "Fit" },
+  { action: "actual", label: "Actual size", key: "1", shortcut: "1", text: "1:1" },
+  { action: "out", label: "Zoom out", key: "−", shortcut: "-", icon: "minus" },
+  { action: "in", label: "Zoom in", key: "+", shortcut: "+", icon: "plus" },
+  { action: "tags", label: "Tags", key: "T", shortcut: "T", icon: "tag" },
+  { action: "fullscreen", label: "Full screen", key: "F", shortcut: "F", icon: "arrows-pointing-out" },
+  { action: "help", label: "Keyboard shortcuts", key: "?", shortcut: "?", icon: "question-mark-circle" },
+];
+---
+<section class="content-row photo-library hidden" id="photos-section" aria-label="Photo library">
+  <div class="photo-overview-heading" id="photo-overview-heading">
+    <h2 class="row-title">Photos</h2>
+    <a class="text-button" id="photo-browse-link" href="#photo">Browse photos <Icon name="chevron-right" /></a>
+  </div>
+  <div id="photos-albums"></div>
+</section>
+
+<template id="photo-library-controls">
+  <div class="photo-library-controls">
+    <nav class="photo-breadcrumb" aria-label="Photo folders"></nav>
+    <div class="photo-library-actions">
+      <button class="btn-play" type="button" data-photo-action="play"><Icon name="play-solid" /> <span>Play slideshow</span></button>
+      <button class="btn-info" type="button" data-photo-action="shuffle"><Icon name="arrow-path-rounded-square" /> <span>Shuffle photos</span></button>
+      <label class="photo-size"><span>Thumbnail size</span>
+        <select id="photo-grid-size">
+          <option value="small">Small</option>
+          <option value="medium">Medium</option>
+          <option value="large">Large</option>
+          <option value="extra-large">Extra large</option>
+        </select>
+      </label>
+    </div>
+  </div>
+  <section class="photo-tag-filter" aria-label="Photo tags" hidden></section>
+  <div class="photo-gallery-queue" hidden>
+    <div class="photo-queue-status" role="status"></div>
+    <button class="btn-play" type="button" data-photo-action="queue"><Icon name="play-solid" /> Play queue</button>
+    <button class="text-button" type="button" data-photo-action="clear-queue">Clear queue</button>
+  </div>
+  <div class="photo-grid-groups"></div>
+  <details class="photo-management">
+    <summary><Icon name="chevron-right" /> Manage photo folders</summary>
+    <div>
+      <label>Library <select id="photo-library-select"></select></label>
+      <label>New folder name <input id="photo-folder-name" class="form-input"></label>
+      <button id="photo-create-folder" class="btn-info" type="button">Create folder</button>
+      <label>Destination folder <input id="photo-destination" class="form-input"></label>
+      <button id="photo-move-selected" class="btn-info" type="button">Move selected photos</button>
+    </div>
+    <p id="photo-manage-status" role="status"></p>
+  </details>
+  <p class="photo-library-status" role="status"></p>
+</template>
+
+<template id="photo-card-icons">
+  <Icon name="folder" class="photo-folder-icon" />
+  <Icon name="photo" class="photo-image-icon" />
+  <Icon name="plus" class="photo-queue-add" />
+  <Icon name="check" class="photo-queue-check" />
+</template>
+
+<template id="photo-viewer-controls">
+  <div class="photo-viewer-chrome">
+    <header class="photo-viewer-header">
+      <div class="photo-viewer-info"><strong data-photo-caption></strong><span data-photo-count aria-live="polite"></span><span data-photo-assigned></span></div>
+      <button type="button" data-viewer-action="close" aria-label="Close gallery" title="Close gallery (Esc)" aria-keyshortcuts="Escape"><Icon name="x-mark" /></button>
+    </header>
+    <div class="photo-viewer-bottom">
+      <div class="photo-shortcuts" id="photo-shortcuts" aria-label="Keyboard shortcuts" hidden>
+        <dl>
+          {controls.map(({ label, key }) => <div><dt>{label}</dt><dd><kbd>{key}</kbd></dd></div>)}
+          <div><dt>Slide duration</dt><dd><kbd>D</kbd></dd></div>
+          <div><dt>Pan when zoomed</dt><dd><kbd>Shift + arrows</kbd></dd></div>
+          <div><dt>Close gallery</dt><dd><kbd>Esc</kbd></dd></div>
+        </dl>
+      </div>
+      <div class="photo-viewer-toolbar" role="group" aria-label="Photo controls">
+        {controls.map(({ action, label, key, shortcut, icon, text }) =>
+          <button type="button" data-viewer-action={action} aria-label={label} title={`${label} (${key})`} aria-keyshortcuts={shortcut}
+            aria-expanded={["tags", "help"].includes(action) ? "false" : undefined}>
+            {icon ? <Icon name={icon} /> : text}
+            {action === "autoplay" && <Icon name="pause-solid" class="photo-pause-icon" />}
+          </button>
+        )}
+        <label class="photo-slide-duration"><span class="sr-only">Slide duration</span><select aria-keyshortcuts="D" title="Slide duration (D)">
+          {durations.map(seconds => <option value={seconds}>{seconds} s</option>)}
+        </select></label>
+      </div>
+    </div>
+    <p class="sr-only" role="status" data-photo-viewer-status></p>
+  </div>
+</template>

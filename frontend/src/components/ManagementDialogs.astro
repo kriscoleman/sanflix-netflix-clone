@@ -80,6 +80,7 @@
           <p class="muted">Rename a file from its row. To tag a group, check the items below, choose a tag, then apply it.</p>
           <div class="inventory-tools">
             <input class="form-input" id="inventory-search" type="search" placeholder="Search titles and filenames" aria-label="Search media inventory" />
+            <select id="inventory-kind" aria-label="Media type"><option value="">All media</option><option value="video">Videos</option><option value="photo">Photos</option></select>
             <select id="bulk-tag-select" aria-label="Tag to apply"><option value="">Choose a tag</option></select>
             <button type="button" class="btn-info" id="bulk-tag-apply">Apply tag to checked</button>
             <button type="button" class="btn-info" id="inventory-select-visible">Select visible</button>
@@ -117,6 +118,7 @@
         <section class="manager-panel hidden" id="manager-panel-tags" aria-labelledby="tag-manager-title">
           <h3 id="tag-manager-title">Tag library</h3>
           <form id="tag-form" class="admin-form manager-form">
+            <div><label for="tag-scope">Tag library</label><select id="tag-scope"><option value="video">Video tags</option><option value="photo">Photo tags</option></select></div>
             <div><label for="tag-name">Tag name</label><input class="form-input" id="tag-name" maxlength="80" required /></div>
             <div><label for="tag-category">Category</label><select id="tag-category"></select></div>
             <div><label for="tag-new-category">Add a category</label><div class="inventory-tools"><input class="form-input" id="tag-new-category" maxlength="40" placeholder="e.g. Era" /><button class="btn-info" type="button" id="tag-add-category">Add category</button></div></div>

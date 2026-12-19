@@ -28,6 +28,43 @@ def sanitize_filename(name):
     return name.lower()
 
 
+def _cached_jpeg(source, output_dir, variant):
+    try:
+        relative = os.path.relpath(source, os.path.dirname(os.path.abspath(__file__))).replace('\\', '/')
+    except ValueError:  # Standalone calls may supply media on a different drive.
+        relative = os.path.realpath(source).replace('\\', '/')
+    identity = variant + relative + json.dumps(fingerprint(source), sort_keys=True)
+    name = hashlib.sha256(identity.encode('utf-8')).hexdigest()[:24] + '.jpg'
+    return os.path.join(output_dir, name)
+
+
+def render_photo_jpeg(source, output_dir=None, *, thumbnail=True):
+    """Cache an uncropped photo thumbnail or a browser-compatible full-size copy."""
+    output_dir = output_dir or THUMBNAILS_DIR
+    os.makedirs(output_dir, exist_ok=True)
+    path = _cached_jpeg(source, output_dir, 'photo-960-v1:' if thumbnail else 'photo-full-v1:')
+    if os.path.isfile(path) and os.path.getsize(path):
+        return path
+    fd, temporary = tempfile.mkstemp(suffix='.jpg', dir=output_dir)
+    os.close(fd)
+    filters = ["-vf", "scale='min(960,iw)':'min(960,ih)':force_original_aspect_ratio=decrease"] if thumbnail else []
+    try:
+        result = subprocess.run([
+            "ffmpeg", "-nostdin", "-v", "error", "-threads", "1", "-i", source,
+            "-map", "0:v:0", "-frames:v", "1", *filters, "-threads", "1", "-q:v", "3" if thumbnail else "2",
+            "-y", temporary,
+        ], capture_output=True, timeout=30)
+        if result.returncode == 0 and os.path.getsize(temporary):
+            os.replace(temporary, path)
+            return path
+    except (OSError, subprocess.TimeoutExpired) as error:
+        print(f"  - Photo rendition error: {error}")
+    finally:
+        if os.path.exists(temporary):
+            os.unlink(temporary)
+    return None
+
+
 def generate_thumbnail(video_path, output_dir=None, duration_seconds=None):
     """
     Generate a thumbnail for a video file.
@@ -39,14 +76,8 @@ def generate_thumbnail(video_path, output_dir=None, duration_seconds=None):
 
     os.makedirs(output_dir, exist_ok=True)
 
-    # Include path and source version: no collisions or stale replacement art.
-    try:
-        relative = os.path.relpath(video_path, os.path.dirname(os.path.abspath(__file__))).replace('\\', '/')
-    except ValueError:  # Standalone calls may supply media on a different drive.
-        relative = os.path.realpath(video_path).replace('\\', '/')
-    identity = 'landscape-v2:' + relative + json.dumps(fingerprint(video_path), sort_keys=True)
-    thumbnail_filename = hashlib.sha256(identity.encode('utf-8')).hexdigest()[:24] + '.jpg'
-    thumbnail_path = os.path.join(output_dir, thumbnail_filename)
+    thumbnail_path = _cached_jpeg(video_path, output_dir, 'landscape-v2:')
+    thumbnail_filename = os.path.basename(thumbnail_path)
 
     # Skip if thumbnail already exists
     if os.path.exists(thumbnail_path) and os.path.getsize(thumbnail_path) > 0:

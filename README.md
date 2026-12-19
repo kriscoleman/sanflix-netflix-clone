@@ -4,7 +4,7 @@ Sanflix streams movies, series, music, and photos from your own library. Browse 
 
 ![Sanflix home showing a featured title and movie and series shelves populated with test media](docs/images/sanflix-library.jpg)
 
-[Quick start](#quick-start) · [Add media](#add-media) · [Playback and sharing](#playback-and-sharing) · [Docker](#docker) · [Development](#development)
+[Quick start](#quick-start) · [Add media](#add-media) · [Playback and sharing](#playback-and-sharing) · [Photos](#photos) · [Docker](#docker) · [Development](#development)
 
 ## Quick start
 
@@ -57,6 +57,29 @@ To index a folder already mounted on the server, open **Library menu → Manage 
 - **Watch YouTube.** Search videos, channels, and playlists, save videos to revisit, and choose a streaming quality.
 
 Press `/` to search the library. In the player, use Space to play or pause, the arrow keys to seek or change volume, and `F` for fullscreen. Press `[` or `]` for the previous or next video in the current results, or `R` for another random video during shuffle playback. Double-tap either side of the player on a touch screen to skip ten seconds.
+
+## Photos
+
+Open **Photos** to browse gallery cards for folders and individual cards for photos in the current folder. Use **Thumbnail size** to choose a photo grid size. Run **Scan** on existing photo libraries to generate thumbnails and read image dimensions.
+
+- **Play slideshow** includes photos in the current folder and its subfolders. **Shuffle photos** plays those photos in random order.
+- Use **+** on any gallery card to add it to the queue. Select galleries across folders and open **Play queue** to play them in selection order. If galleries overlap, each photo plays once.
+- Open **Tags** while viewing a photo to add or remove tags. In **Photos**, select a tag to browse or play its photos across libraries. Photo tags are also available under **Manage library → Tags** and in the media inventory.
+- Photos open fitted to the available space. Use **1:1** for actual size, then drag, scroll, or use **Shift + arrow keys** to pan. Pinch or Ctrl-scroll to zoom.
+
+| Keyboard shortcut | Photo viewer action |
+| --- | --- |
+| Left / Right | Previous / next photo |
+| P or Space | Play / pause slideshow |
+| 0 / 1 | Fit to screen / actual size |
+| − / + | Zoom out / in |
+| D | Choose slide duration from 1 to 60 seconds |
+| T | Tags |
+| F | Full screen |
+| ? | Keyboard shortcuts |
+| Esc | Close the gallery |
+
+Manual interaction pauses the slideshow. Your duration and grid size are saved in your browser.
 
 ## Docker
 

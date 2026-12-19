@@ -949,20 +949,17 @@
 .tab-setting-option .tab-name-input {
   flex: 1;
 }
-.channel-preview,
-.photo-album {
+.channel-preview {
   margin-top: 1.6rem;
 }
-.channel-preview header,
-.photo-album header {
+.channel-preview header {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 0.5rem;
   margin-bottom: 0.65rem;
 }
-.channel-preview h3,
-.photo-album h3 {
+.channel-preview h3 {
   font-weight: 720;
   font-size: clamp(1.12rem, 1.75vw, 1.65rem);
 }
@@ -972,86 +969,6 @@
   font-size: 0.85rem;
 }
 .channel-preview p:empty { display: none; }
-.photo-management {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.45rem;
-  align-items: end;
-}
-.photo-management :is(input, select) {
-  width: auto;
-  max-width: 100%;
-}
-.photo-management label {
-  font-size: 0.82rem;
-}
-.photo-select {
-  position: absolute;
-  bottom: 0.4rem;
-  left: 0.4rem;
-  width: 1.1rem;
-  height: 1.1rem;
-}
-.home-catalog :is(.photo-management, .photo-select) {
-  display: none;
-}
-.photo-gallery {
-  position: fixed;
-  z-index: 28;
-  inset: 0;
-  overflow: hidden;
-  background: #050505;
-  display: grid;
-  place-items: center;
-}
-.photo-gallery header {
-  position: absolute;
-  z-index: 2;
-  inset: 0 0 auto;
-  background: #181818e8;
-  display: flex;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 0.4rem;
-  align-items: center;
-  padding: 0.45rem 0.85rem;
-  font-size: 0.82rem;
-}
-.gallery-tools {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.35rem;
-}
-.gallery-tools button:not(.icon-button) {
-  padding: 0.4rem;
-}
-.photo-gallery img {
-  max-height: 100%;
-  max-width: 100%;
-  object-fit: contain;
-  touch-action: none;
-}
-.photo-gallery img.actual-size {
-  max-width: none;
-  max-height: none;
-}
-.photo-gallery img.zoomed {
-  cursor: grab;
-}
-.gallery-prev,
-.gallery-next {
-  position: absolute;
-  z-index: 1;
-  top: 50%;
-}
-.gallery-prev {
-  left: 0.8rem;
-}
-.gallery-next {
-  right: 0.8rem;
-}
-
 @media (max-width: 850px) {
   .catalog { --thumbnail-min: 10rem; }
   .skeleton-cards {

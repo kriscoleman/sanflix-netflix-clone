@@ -43,8 +43,9 @@ import youtube_stream
 import youtube_catalog
 from media_utils import (
     AUDIO_EXTENSIONS, IMAGE_EXTENSIONS, MEDIA_EXTENSIONS, VIDEO_EXTENSIONS,
-    atomic_json, contained_path, estimated_added_at, fingerprint, media_id as catalog_media_id, read_json,
+    atomic_json, contained_path, estimated_added_at, fingerprint, is_photo_item, media_id as catalog_media_id, read_json,
 )
+from generate_thumbnails import render_photo_jpeg
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 MEDIA_DIR = os.path.join(BASE_DIR, 'media')
@@ -767,9 +768,9 @@ def api_admin_tag_category_update(category):
 def api_admin_tags():
     _require_admin()
     path = _catalog_path()
-    if request.method == 'GET':
-        return jsonify(catalog_store.list_tags(path))
     try:
+        if request.method == 'GET':
+            return api_tags()
         tag = catalog_store.save_tag(path, request.get_json(silent=True) or {})
     except ValueError as error:
         return jsonify(error=str(error)), 400
@@ -789,7 +790,11 @@ def api_admin_tag_update(tag_id):
 @app.delete('/api/admin/tags/<tag_id>')
 def api_admin_tag_delete(tag_id):
     _require_admin()
-    return (jsonify(success=True), 200) if catalog_store.delete_tag(_catalog_path(), tag_id) else (jsonify(error='Tag was not found.'), 404)
+    try:
+        deleted = catalog_store.delete_tag(_catalog_path(), tag_id, request.args.get('scope', 'video'))
+    except ValueError as error:
+        return jsonify(error=str(error)), 400
+    return (jsonify(success=True), 200) if deleted else (jsonify(error='Tag was not found.'), 404)
 
 
 @app.post('/api/admin/tags/assign')
@@ -797,11 +802,15 @@ def api_admin_tag_assign():
     _require_admin()
     body = request.get_json(silent=True) or {}
     item_ids = body.get('item_ids') or ([body.get('item_id')] if body.get('item_id') else [])
-    known = {item['id'] for item in load_library()}
+    known = {item['id']: item for item in load_library()}
     if any(item_id not in known for item_id in item_ids):
         return jsonify(error='One or more media items were not found.'), 404
     try:
-        catalog_store.assign_tags(_catalog_path(), item_ids, body.get('tag_ids', []), body.get('mode', 'replace'))
+        scopes = {'photo' if is_photo_item(known[item_id]) else 'video' for item_id in item_ids}
+        if len(scopes) > 1:
+            raise ValueError('Select photos or videos from a single media type to assign tags.')
+        catalog_store.assign_tags(_catalog_path(), item_ids, body.get('tag_ids', []), body.get('mode', 'replace'),
+                                  scope=next(iter(scopes), 'video'))
     except ValueError as error:
         return jsonify(error=str(error)), 400
     return jsonify(success=True)
@@ -815,7 +824,13 @@ def api_channels():
 
 @app.get('/api/tags')
 def api_tags():
-    return jsonify(catalog_store.list_tags(_catalog_path()))
+    scope = request.args.get('scope', 'video')
+    if scope == 'photo':
+        load_library()  # Migrate assignments from catalogs that used shared tags.
+    try:
+        return jsonify(catalog_store.list_tags(_catalog_path(), scope))
+    except ValueError as error:
+        return jsonify(error=str(error)), 400
 
 
 @app.route('/api/admin/channels', methods=['GET', 'POST'])
@@ -1281,6 +1296,10 @@ def stream_video(filepath):
     if not is_catalogued(filepath):
         abort(404)
     if Path(path).suffix.lower() in IMAGE_EXTENSIONS:
+        if request.args.get('format') == 'display' and Path(path).suffix.lower() in {'.tif', '.tiff', '.heic'}:
+            display = render_photo_jpeg(path, THUMBNAILS_DIR, thumbnail=False)
+            if display:
+                return send_file(display, mimetype='image/jpeg', conditional=True)
         return send_file(path, conditional=True, mimetype=mimetypes.guess_type(path)[0] or 'application/octet-stream')
     selected_audio(get_file_codecs(path))
     strategy = get_stream_strategy(path)

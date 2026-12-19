@@ -4,11 +4,12 @@
   document.addEventListener("DOMContentLoaded", setupAdmin);
   function setupAdmin() {
     const esc = Sanflix.escapeHTML;
-    let manager = { libraries: [], media: [], tags: [], categories: [], channels: [] };
+    let manager = { libraries: [], media: [], tags: [], photoTags: [], categories: [], channels: [] };
     let selectedItem = null;
     let previewedMetadata = false;
     let channelOrder = [];
     const loginLink = document.getElementById("admin-login-link");
+    const scopeSelect = document.getElementById("tag-scope");
     const modal = document.getElementById("admin-modal");
     const form = document.getElementById("admin-upload-form");
     const uploadStatus = document.getElementById("upload-status");
@@ -78,18 +79,17 @@
         return `<article class="manager-card" data-library="${esc(library.id)}"><div class="manager-card-copy"><strong>${esc(library.name)}${library.managed ? " · Managed" : ""}</strong><span>${esc(library.path || library.root)} · ${esc(library.content_type)} · ${library.writable ? "Writable" : "Read-only"}</span><span class="manager-scan-state">${esc(scanText)}${scan?.current_file ? ` · ${esc(scan.current_file)}` : ""}</span>${errors}</div><div class="manager-actions"><button class="btn-info" data-library-action="scan" data-id="${esc(library.id)}" ${!library.enabled ? "disabled" : ""}>Scan</button><button class="btn-info" data-library-action="enabled" data-id="${esc(library.id)}">${library.enabled ? "Disable" : "Enable"}</button><button class="btn-info" data-library-action="writable" data-id="${esc(library.id)}">${library.writable ? "Set read-only" : "Allow changes"}</button>${library.managed ? "" : `<button class="btn-info danger-action" data-library-action="remove" data-id="${esc(library.id)}">Remove config</button>`}</div></article>`;
       }).join("") || '<p class="muted">No libraries configured.</p>';
     }
+    const tagsFor = scope => scope === "photo" ? manager.photoTags : manager.tags;
+    const itemScope = item => item?.media_type === "image" ? "photo" : "video";
+    const tagOptions = tags => tags.map(tag => `<option value="${esc(tag.id)}">${esc(tag.category)} · ${esc(tag.name)}</option>`).join("");
     function renderTags() {
       const category = document.getElementById("tag-category");
       const previous = category.value;
       category.innerHTML = manager.categories.map((name) => `<option value="${esc(name)}">${esc(name)}</option>`).join("");
       if (manager.categories.includes(previous)) category.value = previous;
-      document.getElementById("bulk-tag-select").innerHTML = '<option value="">Choose tag to apply</option>' +
-        manager.tags.map((tag) => `<option value="${esc(tag.id)}">${esc(tag.category)} · ${esc(tag.name)}</option>`).join("");
-      document.getElementById("media-item-tag-select").innerHTML = '<option value="">Choose a tag</option>' +
-        manager.tags.map((tag) => `<option value="${esc(tag.id)}">${esc(tag.category)} · ${esc(tag.name)}</option>`).join("");
       const channelTagSelect = document.getElementById("channel-tag-source");
       if (channelTagSelect) channelTagSelect.innerHTML = manager.tags.map((tag) => `<option value="${esc(tag.id)}">${esc(tag.name)}</option>`).join("");
-      document.getElementById("tag-list").innerHTML = manager.tags.map((tag) => `<article class="manager-card"><div class="manager-card-copy"><strong><i class="tag-swatch" style="--tag-color:${esc(tag.color)}"></i>${esc(tag.name)}</strong><span>${esc(tag.category)} · ${tag.item_count || 0} items</span><span>${esc(tag.description || "")}</span></div><div class="manager-actions"><button class="btn-info" data-tag-action="edit" data-id="${esc(tag.id)}">Edit</button><button class="btn-info danger-action" data-tag-action="delete" data-id="${esc(tag.id)}">Delete</button></div></article>`).join("") || '<p class="muted">Create tags to organize your media.</p>';
+      document.getElementById("tag-list").innerHTML = tagsFor(scopeSelect?.value).map((tag) => `<article class="manager-card"><div class="manager-card-copy"><strong><i class="tag-swatch" style="--tag-color:${esc(tag.color)}"></i>${esc(tag.name)}</strong><span>${esc(tag.category)} · ${tag.item_count || 0} items</span><span>${esc(tag.description || "")}</span></div><div class="manager-actions"><button class="btn-info" data-tag-action="edit" data-id="${esc(tag.id)}">Edit</button><button class="btn-info danger-action" data-tag-action="delete" data-id="${esc(tag.id)}">Delete</button></div></article>`).join("") || '<p class="muted">Create tags to organize your media.</p>';
     }
     function renderChannels() {
       const select = document.getElementById("channel-items");
@@ -114,23 +114,35 @@
     function renderInventory() {
       const query = document.getElementById("inventory-search").value.trim().toLocaleLowerCase();
       const host = document.getElementById("inventory-list");
-      const visible = manager.media.filter((item) => `${item.display_title || item.title} ${item.filename} ${item.library_name}`.toLocaleLowerCase().includes(query)).slice(0, 500);
+      const kind = document.getElementById("inventory-kind")?.value;
+      const matching = manager.media.filter(item => (!kind || kind === itemScope(item)) &&
+        `${item.display_title || item.title} ${item.filename} ${item.library_name}`.toLocaleLowerCase().includes(query));
+      const visible = matching.slice(0, 500);
       host.innerHTML = visible.map((item) => {
         const technical = item.technical || {};
         const facts = [item.category, technical.resolution || item.resolution,
           technical.video_codec || item.codec, item.duration, item.size].filter((value) => value && value !== "Unknown");
         const tags = (item.tags || []).map((tag) => `<span><i class="tag-swatch" style="--tag-color:${esc(tag.color)}"></i>${esc(tag.name)}</span>`).join("") || "<span>No tags yet</span>";
         const writable = Boolean(item.library_writable);
-        return `<article class="manager-card inventory-card"><label class="inventory-select"><input type="checkbox" data-inventory-select value="${esc(item.id)}" aria-label="Select ${esc(item.display_title || item.title)} for tagging" /><span>Tag</span></label><div class="manager-card-copy"><strong>${esc(item.display_title || item.title)}</strong><span>${esc(item.filename || "")} · ${esc(item.library_name || "Managed media")}</span><span class="inventory-facts">${facts.map(esc).join(" · ")}</span><span class="inventory-tag-list">${tags}</span></div><div class="manager-actions"><button class="btn-info" data-media-edit="${esc(item.id)}">Edit metadata</button><button class="btn-info" data-media-rename="${esc(item.id)}" ${writable ? "" : 'disabled title="This library is read-only"'}>Rename file</button></div></article>`;
+        return `<article class="manager-card inventory-card"><label class="inventory-select"><input type="checkbox" data-inventory-select data-item-scope="${itemScope(item)}" value="${esc(item.id)}" aria-label="Select ${esc(item.display_title || item.title)} for tagging" /><span>Tag</span></label><div class="manager-card-copy"><strong>${esc(item.display_title || item.title)}</strong><span>${esc(item.filename || "")} · ${esc(item.library_name || "Managed media")}</span><span class="inventory-facts">${facts.map(esc).join(" · ")}</span><span class="inventory-tag-list">${tags}</span></div><div class="manager-actions"><button class="btn-info" data-media-edit="${esc(item.id)}">Edit metadata</button><button class="btn-info" data-media-rename="${esc(item.id)}" ${writable ? "" : 'disabled title="This library is read-only"'}>Rename file</button></div></article>`;
       }).join("") || '<p class="muted">No media items match.</p>';
-      if (manager.media.length > visible.length) host.insertAdjacentHTML("beforeend", `<p class="muted">Showing ${visible.length} of ${manager.media.length}. Refine your search to see more.</p>`);
+      if (matching.length > visible.length) host.insertAdjacentHTML("beforeend", `<p class="muted">Showing ${visible.length} of ${matching.length}. Refine your search to see more.</p>`);
       updateInventorySelection();
     }
     function updateInventorySelection() {
-      const count = document.querySelectorAll("[data-inventory-select]:checked").length;
-      document.getElementById("inventory-selection-count").textContent = `${count} selected`;
-      document.getElementById("bulk-tag-apply").disabled = count === 0 || !document.getElementById("bulk-tag-select").value;
       const boxes = [...document.querySelectorAll("[data-inventory-select]")];
+      const selected = boxes.filter(box => box.checked);
+      const scopes = new Set(selected.map(box => box.dataset.itemScope));
+      const select = document.getElementById("bulk-tag-select");
+      const previous = select.value;
+      const scope = scopes.values().next().value;
+      const available = scopes.size === 1 ? tagsFor(scope) : [];
+      const hint = scopes.size > 1 ? "Select one media type" : selected.length ? "Choose a tag" : "Select media first";
+      select.innerHTML = `<option value="">${hint}</option>` + tagOptions(available);
+      select.disabled = !available.length;
+      if (available.some(tag => tag.id === previous)) select.value = previous;
+      document.getElementById("inventory-selection-count").textContent = `${selected.length} selected`;
+      document.getElementById("bulk-tag-apply").disabled = !select.value;
       document.getElementById("inventory-select-visible").textContent = boxes.length && boxes.every((box) => box.checked) ? "Clear selection" : "Select visible";
     }
     function renderItemTagEditor() {
@@ -138,17 +150,19 @@
       if (!selectedItem) { host.replaceChildren(); return; }
       const assigned = selectedItem.tags || [];
       host.innerHTML = assigned.map((tag) => `<span class="media-item-tag" style="--tag-color:${esc(tag.color || "#8b7cff")}">${esc(tag.name)}<button type="button" data-remove-item-tag="${esc(tag.id)}" aria-label="Remove ${esc(tag.name)} tag">×</button></span>`).join("") || '<span class="muted">No tags assigned yet.</span>';
-      document.getElementById("media-item-tag-add").disabled = manager.tags.length === 0;
+      const available = tagsFor(itemScope(selectedItem)).filter(tag => !assigned.some(current => current.id === tag.id));
+      document.getElementById("media-item-tag-select").innerHTML = '<option value="">Choose a tag</option>' + tagOptions(available);
+      document.getElementById("media-item-tag-add").disabled = !available.length;
     }
     async function loadManager() {
       const requestId = ++managerRequest;
       try {
-        const [libraries, media, tags, categories, channels] = await Promise.all([
-          api("/api/admin/libraries"), api("/api/media"), api("/api/admin/tags"),
+        const [libraries, media, tags, photoTags, categories, channels] = await Promise.all([
+          api("/api/admin/libraries"), api("/api/media"), api("/api/admin/tags"), api("/api/admin/tags?scope=photo"),
           api("/api/admin/tag-categories"), api("/api/admin/channels"),
         ]);
         if (requestId !== managerRequest) return;
-        manager = { libraries, media, tags, categories, channels };
+        manager = { libraries, media, tags, photoTags, categories, channels };
         renderLibraries(); renderTags(); renderInventory(); renderChannels();
       } catch (error) {
         if (requestId === managerRequest) status("library-status", error.message, true);
@@ -265,6 +279,7 @@
         }
       } catch (error) { status("library-status", error.message, true); }
     });
+    document.getElementById("inventory-kind")?.addEventListener("change", renderInventory);
     document.getElementById("inventory-search").addEventListener("input", renderInventory);
     document.getElementById("bulk-tag-select").addEventListener("change", updateInventorySelection);
     document.getElementById("inventory-select-visible").addEventListener("click", () => {
@@ -385,11 +400,21 @@
     document.getElementById("media-edit-form").addEventListener("input", (event) => {
       if (event.target.id !== "media-rename" && event.target.id !== "media-dir-rename") previewedMetadata = false;
     });
+    scopeSelect?.addEventListener("change", renderTags);
     document.getElementById("tag-form").addEventListener("submit", async (event) => {
       event.preventDefault();
       const tagForm = event.currentTarget;
-      try { await api("/api/admin/tags", { method: "POST", body: { name: document.getElementById("tag-name").value, category: document.getElementById("tag-category").value, color: document.getElementById("tag-color").value, description: document.getElementById("tag-description").value } }); tagForm.reset(); document.getElementById("tag-color").value = "#8b7cff"; await loadManager(); status("tag-status", "Tag created."); }
-      catch (error) { status("tag-status", error.message, true); }
+      const scope = scopeSelect?.value || "video";
+      try {
+        await api("/api/admin/tags", { method: "POST", body: {
+          scope, name: document.getElementById("tag-name").value, category: document.getElementById("tag-category").value,
+          color: document.getElementById("tag-color").value, description: document.getElementById("tag-description").value,
+        } });
+        tagForm.reset();
+        if (scopeSelect) scopeSelect.value = scope;
+        await loadManager();
+        status("tag-status", "Tag created.");
+      } catch (error) { status("tag-status", error.message, true); }
     });
     document.getElementById("tag-add-category").addEventListener("click", async () => {
       const name = document.getElementById("tag-new-category").value.trim();
@@ -399,17 +424,18 @@
     document.getElementById("tag-list").addEventListener("click", async (event) => {
       const button = event.target.closest("[data-tag-action]");
       if (!button) return;
-      const tag = manager.tags.find((item) => item.id === button.dataset.id);
+      const tag = tagsFor(scopeSelect?.value).find((item) => item.id === button.dataset.id);
+      if (!tag) return;
       try {
         if (button.dataset.tagAction === "delete") {
           if (!window.confirm(`Delete the “${tag.name}” tag from all items?`)) return;
-          await api(`/api/admin/tags/${tag.id}`, { method: "DELETE" });
+          await api(`/api/admin/tags/${tag.id}?scope=${encodeURIComponent(tag.scope || "video")}`, { method: "DELETE" });
         } else {
           const name = window.prompt("Tag name", tag.name);
           if (name === null) return;
           const category = window.prompt("Tag category", tag.category);
           if (category === null) return;
-          await api(`/api/admin/tags/${tag.id}`, { method: "PATCH", body: { name, category, color: tag.color, description: tag.description } });
+          await api(`/api/admin/tags/${tag.id}`, { method: "PATCH", body: { name, category, scope: tag.scope || "video", color: tag.color, description: tag.description } });
         }
         await loadManager();
       } catch (error) { status("tag-status", error.message, true); }

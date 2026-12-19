@@ -18,6 +18,11 @@ _locks = {}
 _locks_guard = threading.Lock()
 
 
+def is_photo_item(item):
+    return (item.get("media_type") == "image" or item.get("category") == "photo"
+            or Path(item.get("filename") or item.get("file") or "").suffix.lower() in IMAGE_EXTENSIONS)
+
+
 def contained_path(root, *parts):
     """Resolve a path and reject absolute/traversing paths outside root."""
     root = os.path.realpath(root)

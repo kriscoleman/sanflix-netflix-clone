@@ -13,8 +13,9 @@ import sqlite3
 import time
 import uuid
 from contextlib import contextmanager
+from media_utils import is_photo_item
 
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
 CONTENT_TYPES = {"mixed", "movies", "series", "videos", "photos", "hub"}
 DEFAULT_CATEGORIES = ("Genre", "Mood", "Theme", "Collection", "Audience", "Custom")
 
@@ -43,7 +44,8 @@ def initialize(path, managed_root=None):
             raise RuntimeError("The SANFLIX catalog was created by a newer version.")
         if version == 0:
             connection.executescript("""
-                CREATE TABLE libraries (
+                BEGIN IMMEDIATE;
+                CREATE TABLE IF NOT EXISTS libraries (
                     id TEXT PRIMARY KEY,
                     name TEXT NOT NULL,
                     root TEXT NOT NULL,
@@ -58,7 +60,7 @@ def initialize(path, managed_root=None):
                     last_scan_error TEXT,
                     UNIQUE(name)
                 );
-                CREATE TABLE catalog_items (
+                CREATE TABLE IF NOT EXISTS catalog_items (
                     id TEXT PRIMARY KEY,
                     library_id TEXT NOT NULL REFERENCES libraries(id) ON DELETE CASCADE,
                     relative_path TEXT NOT NULL,
@@ -70,14 +72,14 @@ def initialize(path, managed_root=None):
                     last_seen REAL NOT NULL,
                     UNIQUE(library_id, relative_path)
                 );
-                CREATE INDEX catalog_items_library_present ON catalog_items(library_id, present);
-                CREATE TABLE metadata_overrides (
+                CREATE INDEX IF NOT EXISTS catalog_items_library_present ON catalog_items(library_id, present);
+                CREATE TABLE IF NOT EXISTS metadata_overrides (
                     item_id TEXT PRIMARY KEY,
                     display_title TEXT,
                     metadata_json TEXT NOT NULL DEFAULT '{}',
                     updated_at REAL NOT NULL
                 );
-                CREATE TABLE tags (
+                CREATE TABLE IF NOT EXISTS tags (
                     id TEXT PRIMARY KEY,
                     name TEXT NOT NULL,
                     category TEXT NOT NULL,
@@ -85,15 +87,14 @@ def initialize(path, managed_root=None):
                     description TEXT NOT NULL DEFAULT '',
                     created_at REAL NOT NULL
                 );
-                CREATE UNIQUE INDEX tags_name_category ON tags(lower(name), lower(category));
-                CREATE TABLE tag_categories (name TEXT PRIMARY KEY COLLATE NOCASE);
-                CREATE TABLE item_tags (
+                CREATE TABLE IF NOT EXISTS tag_categories (name TEXT PRIMARY KEY COLLATE NOCASE);
+                CREATE TABLE IF NOT EXISTS item_tags (
                     item_id TEXT NOT NULL,
                     tag_id TEXT NOT NULL REFERENCES tags(id) ON DELETE CASCADE,
                     PRIMARY KEY(item_id, tag_id)
                 );
-                CREATE INDEX item_tags_item ON item_tags(item_id);
-                CREATE TABLE channels (
+                CREATE INDEX IF NOT EXISTS item_tags_item ON item_tags(item_id);
+                CREATE TABLE IF NOT EXISTS channels (
                     id TEXT PRIMARY KEY,
                     name TEXT NOT NULL UNIQUE COLLATE NOCASE,
                     description TEXT NOT NULL DEFAULT '',
@@ -101,14 +102,14 @@ def initialize(path, managed_root=None):
                     visible INTEGER NOT NULL DEFAULT 1,
                     created_at REAL NOT NULL
                 );
-                CREATE TABLE channel_items (
+                CREATE TABLE IF NOT EXISTS channel_items (
                     channel_id TEXT NOT NULL REFERENCES channels(id) ON DELETE CASCADE,
                     item_id TEXT NOT NULL,
                     position INTEGER NOT NULL DEFAULT 0,
                     PRIMARY KEY(channel_id, item_id)
                 );
-                CREATE INDEX channel_items_item ON channel_items(item_id);
-                CREATE TABLE scan_runs (
+                CREATE INDEX IF NOT EXISTS channel_items_item ON channel_items(item_id);
+                CREATE TABLE IF NOT EXISTS scan_runs (
                     id TEXT PRIMARY KEY,
                     library_id TEXT NOT NULL REFERENCES libraries(id) ON DELETE CASCADE,
                     started_at REAL NOT NULL,
@@ -121,8 +122,14 @@ def initialize(path, managed_root=None):
                 );
             """)
             for category in DEFAULT_CATEGORIES:
-                connection.execute("INSERT INTO tag_categories(name) VALUES (?)", (category,))
-            connection.execute("PRAGMA user_version=1")
+                connection.execute("INSERT OR IGNORE INTO tag_categories(name) VALUES (?)", (category,))
+        elif version == 1:
+            connection.execute("BEGIN IMMEDIATE")
+        if version < 2 and connection.execute("PRAGMA user_version").fetchone()[0] < 2:
+            connection.execute("ALTER TABLE tags ADD COLUMN scope TEXT NOT NULL DEFAULT 'video' CHECK(scope IN ('video','photo'))")
+            connection.execute("DROP INDEX IF EXISTS tags_name_category")
+            connection.execute("CREATE UNIQUE INDEX tags_name_category ON tags(scope,lower(name),lower(category))")
+            connection.execute("PRAGMA user_version=2")
         if managed_root:
             root = os.path.realpath(managed_root)
             connection.execute("""INSERT INTO libraries
@@ -331,7 +338,8 @@ def external_items(path):
 
 def apply_overlays(path, items):
     initialize(path)
-    ids = [str(item.get("id")) for item in items if item.get("id")]
+    scopes = {str(item["id"]): "photo" if is_photo_item(item) else "video" for item in items if item.get("id")}
+    ids = list(scopes)
     if not ids:
         return items
     overlays, tag_rows, channel_rows = {}, [], []
@@ -341,19 +349,27 @@ def apply_overlays(path, items):
             params = ",".join("?" for _ in subset)
             for row in connection.execute("SELECT * FROM metadata_overrides WHERE item_id IN (" + params + ")", subset):
                 overlays[row["item_id"]] = row
-            tag_rows.extend(connection.execute("""SELECT it.item_id,t.id,t.name,t.category,t.color,t.description
+            tag_rows.extend(connection.execute("""SELECT it.item_id,t.id,t.name,t.category,t.color,t.description,t.scope
                 FROM item_tags it JOIN tags t ON t.id=it.tag_id WHERE it.item_id IN (""" + params + ") ORDER BY t.name COLLATE NOCASE", subset).fetchall())
             channel_rows.extend(connection.execute("""SELECT ci.item_id,c.id,c.name,c.description,c.artwork,c.visible
                 FROM channel_items ci JOIN channels c ON c.id=ci.channel_id WHERE c.visible=1 AND ci.item_id IN (""" + params + ") ORDER BY ci.position,c.name COLLATE NOCASE", subset).fetchall())
+    # Existing libraries could assign a shared tag to a photo before scopes existed.
+    legacy_links = [row for row in tag_rows if row["scope"] == "video" and scopes[row["item_id"]] == "photo"]
+    if legacy_links:
+        _migrate_photo_tags(path, legacy_links)
+        return apply_overlays(path, items)
     tags, channels = {}, {}
     for row in tag_rows:
-        tags.setdefault(row["item_id"], []).append({key: row[key] for key in ("id", "name", "category", "color", "description")})
+        if row["scope"] == scopes[row["item_id"]]:
+            tags.setdefault(row["item_id"], []).append({key: row[key] for key in ("id", "name", "category", "color", "description", "scope")})
     for row in channel_rows:
         channels.setdefault(row["item_id"], []).append({key: row[key] for key in ("id", "name", "description", "artwork", "visible")})
     result = []
     for source in items:
         item = dict(source)
         item_id = str(item.get("id", ""))
+        if scopes.get(item_id) == "photo":
+            item.update(category="photo", media_type="image")
         overlay = overlays.get(item_id)
         item.setdefault("library_id", "managed")
         item.setdefault("relative_path", item.get("file", "").removeprefix("media/") if isinstance(item.get("file"), str) else "")
@@ -375,6 +391,26 @@ def apply_overlays(path, items):
         item["channels"] = channels.get(item_id, [])
         result.append(item)
     return result
+
+
+def _migrate_photo_tags(path, links):
+    with _connect(path) as connection:
+        connection.execute("BEGIN IMMEDIATE")
+        copied = {}
+        for row in links:
+            if row["id"] not in copied:
+                source = connection.execute("SELECT * FROM tags WHERE id=?", (row["id"],)).fetchone()
+                if not source:
+                    continue
+                connection.execute("""INSERT OR IGNORE INTO tags(id,name,category,color,description,created_at,scope)
+                    VALUES (?,?,?,?,?,?,'photo')""", (uuid.uuid4().hex[:16], source["name"], source["category"],
+                    source["color"], source["description"], source["created_at"]))
+                copied[row["id"]] = connection.execute("""SELECT id FROM tags WHERE scope='photo'
+                    AND lower(name)=lower(?) AND lower(category)=lower(?)""", (source["name"], source["category"])).fetchone()[0]
+            connection.execute("""INSERT OR IGNORE INTO item_tags(item_id,tag_id)
+                SELECT item_id,? FROM item_tags WHERE item_id=? AND tag_id=?""",
+                (copied[row["id"]], row["item_id"], row["id"]))
+            connection.execute("DELETE FROM item_tags WHERE item_id=? AND tag_id=?", (row["item_id"], row["id"]))
 
 
 def save_metadata(path, item_id, display_title=None, metadata=None):
@@ -427,18 +463,24 @@ def save_tag_category(path, name, previous=None):
     return name
 
 
-def list_tags(path):
+def _validate_tag_scope(scope):
+    if scope not in ("photo", "video"):
+        raise ValueError("Choose photo or video tags.")
+
+
+def list_tags(path, scope="video"):
+    _validate_tag_scope(scope)
     initialize(path)
     with _connect(path) as connection:
-        tags = []
-        for row in connection.execute("""SELECT t.*,COUNT(it.item_id) AS item_count FROM tags t
-            LEFT JOIN item_tags it ON it.tag_id=t.id GROUP BY t.id ORDER BY t.category COLLATE NOCASE,t.name COLLATE NOCASE"""):
-            tags.append(dict(row))
-        return tags
+        return [dict(row) for row in connection.execute("""SELECT t.*,COUNT(it.item_id) AS item_count FROM tags t
+            LEFT JOIN item_tags it ON it.tag_id=t.id WHERE t.scope=? GROUP BY t.id
+            ORDER BY t.category COLLATE NOCASE,t.name COLLATE NOCASE""", (scope,))]
 
 
 def save_tag(path, values, tag_id=None):
     initialize(path)
+    scope = values.get("scope", "video")
+    _validate_tag_scope(scope)
     name = str(values.get("name") or "").strip()
     category = str(values.get("category") or "Custom").strip()
     color = str(values.get("color") or "#8b7cff").strip()
@@ -447,35 +489,44 @@ def save_tag(path, values, tag_id=None):
         raise ValueError("Enter a tag name up to 80 characters and a description up to 500 characters.")
     if not (len(color) == 7 and color.startswith("#") and all(c in "0123456789abcdefABCDEF" for c in color[1:])):
         raise ValueError("Tag color must be a six-digit hex color.")
-    tag_id = tag_id or uuid.uuid4().hex[:16]
     with _connect(path) as connection:
+        connection.execute("BEGIN IMMEDIATE")
+        if tag_id and not connection.execute("SELECT 1 FROM tags WHERE id=? AND scope=?", (tag_id, scope)).fetchone():
+            raise ValueError("Tag was not found.")
+        tag_id = tag_id or uuid.uuid4().hex[:16]
         if not connection.execute("SELECT 1 FROM tag_categories WHERE name=? COLLATE NOCASE", (category,)).fetchone():
             raise ValueError("Create the tag category before using it.")
         try:
-            connection.execute("""INSERT INTO tags(id,name,category,color,description,created_at) VALUES (?,?,?,?,?,?)
+            connection.execute("""INSERT INTO tags(id,name,category,color,description,created_at,scope) VALUES (?,?,?,?,?,?,?)
                 ON CONFLICT(id) DO UPDATE SET name=excluded.name,category=excluded.category,color=excluded.color,description=excluded.description""",
-                (tag_id, name, category, color, description, time.time()))
+                (tag_id, name, category, color, description, time.time(), scope))
         except sqlite3.IntegrityError as error:
             raise ValueError("A tag with that name already exists in this category.") from error
-    return next(tag for tag in list_tags(path) if tag["id"] == tag_id)
+        return dict(connection.execute("""SELECT t.*,COUNT(it.item_id) AS item_count FROM tags t
+            LEFT JOIN item_tags it ON it.tag_id=t.id WHERE t.id=? GROUP BY t.id""", (tag_id,)).fetchone())
 
 
-def delete_tag(path, tag_id):
+def delete_tag(path, tag_id, scope="video"):
+    _validate_tag_scope(scope)
     initialize(path)
     with _connect(path) as connection:
-        return connection.execute("DELETE FROM tags WHERE id=?", (tag_id,)).rowcount > 0
+        return connection.execute("DELETE FROM tags WHERE id=? AND scope=?", (tag_id, scope)).rowcount > 0
 
 
-def assign_tags(path, item_ids, tag_ids, mode="replace"):
+def assign_tags(path, item_ids, tag_ids, mode="replace", *, scope="video"):
+    _validate_tag_scope(scope)
+    if mode not in ("add", "remove", "replace"):
+        raise ValueError("Choose a supported tag action.")
     initialize(path)
     item_ids = list(dict.fromkeys(str(value) for value in item_ids if value))
     tag_ids = list(dict.fromkeys(str(value) for value in tag_ids if value))
     if len(item_ids) > 500 or len(tag_ids) > 100:
         raise ValueError("Select up to 500 media items and 100 tags at a time.")
     with _connect(path) as connection:
-        known = {row[0] for row in connection.execute("SELECT id FROM tags WHERE id IN (" + ",".join("?" for _ in tag_ids) + ")", tag_ids)} if tag_ids else set()
+        connection.execute("BEGIN IMMEDIATE")
+        known = {row[0] for row in connection.execute("SELECT id FROM tags WHERE scope=? AND id IN (" + ",".join("?" for _ in tag_ids) + ")", [scope, *tag_ids])} if tag_ids else set()
         if known != set(tag_ids):
-            raise ValueError("One or more tags were not found.")
+            raise ValueError("One or more tags do not belong to this media type.")
         for item_id in item_ids:
             if mode == "replace":
                 connection.execute("DELETE FROM item_tags WHERE item_id=?", (item_id,))

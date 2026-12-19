@@ -20,7 +20,7 @@
     panel.setAttribute("role", "dialog");
     panel.setAttribute("aria-label", options.label);
     panel.innerHTML = markup;
-    document.body.appendChild(panel);
+    (options.container || document.body).appendChild(panel);
     anchor.setAttribute("aria-expanded", "true");
 
     function position() {
@@ -216,7 +216,7 @@
 
   function bindTags(elements, item, options) {
     const { row, reveal, entry, input, add, suggestions, status } = elements;
-    const { getTags, loadTags, onChanged, onPaint, active = () => row.isConnected } = options;
+    const { getTags, loadTags, onChanged, onPaint, tagScope = "video", active = () => row.isConnected } = options;
     let saving = false;
     let loading = false;
 
@@ -250,7 +250,7 @@
       try {
         if (!tag) {
           tag = await requestJSON("/api/admin/tags", {
-            method: "POST", body: { name, category: "Custom", color: "#8b7cff", description: "" },
+            method: "POST", body: { name, category: "Custom", color: "#8b7cff", description: "", ...(tagScope === "photo" ? { scope: tagScope } : {}) },
           });
           getTags().push(tag);
         }

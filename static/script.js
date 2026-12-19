@@ -17,6 +17,8 @@
   const queue = window.SanflixQueue;
   const titleActions = window.SanflixTitleActions;
   let browseQueue = [], previews, featuredChannel, lastSpotlight;
+  let photoBrowser;
+  const overlaySelector = ".modal-overlay:not(.hidden), .photo-gallery:not(.hidden), .pswp--open";
   let previewSelection = null, previewTitles = [];
   let featuredTimer = null, featuredHovered = false, featuredPaused = false;
   const featuredInterval = 30_000;
@@ -24,6 +26,7 @@
   const gridSelector = "[data-carousel-key], .card-slider, .card-grid";
   let mediaById = new Map();
   let media = [],
+    photos = [],
     titles = [],
     favorites = [],
     progress = {},
@@ -321,7 +324,7 @@
     });
   }
   function cardArt(item) {
-    if (isPhoto(item)) return { src: item.file ? `stream/${item.file}` : null, fit: true };
+    if (isPhoto(item)) return { src: item.thumbnail || (item.file ? `stream/${item.file}` : null), fit: true };
     if (item.backdrop) return { src: item.backdrop, fit: false };
     if (item.poster) return { src: item.poster, fit: true };
     return { src: item.thumbnail, fit: false };
@@ -378,7 +381,7 @@
       card.addEventListener("pointerenter", event => {
         if (event.pointerType !== "mouse" || !window.matchMedia("(any-hover: hover) and (any-pointer: fine)").matches) return;
         hoverTimer = setTimeout(() => {
-          if (card.isConnected && !modalItem && !titleActions.isOpen() && $("photo-gallery").classList.contains("hidden")) selectPreview(item, channel);
+          if (card.isConnected && !modalItem && !titleActions.isOpen() && !document.querySelector(".pswp--open, .photo-gallery:not(.hidden)")) selectPreview(item, channel);
         }, 280);
       });
       card.addEventListener("pointerleave", stopHover);
@@ -416,7 +419,7 @@
   function resetPhotoTransform() { galleryScale = 1; galleryX = 0; galleryY = 0; galleryActualSize = false; }
   function zoomPhotoTo(scale, x=galleryPointer.x, y=galleryPointer.y) { const next=Math.max(1,Math.min(8,scale)); if(next===galleryScale)return; const cx=innerWidth/2, cy=innerHeight/2, imageX=(x-cx-galleryX)/galleryScale, imageY=(y-cy-galleryY)/galleryScale; galleryX=x-cx-imageX*next; galleryY=y-cy-imageY*next; galleryScale=next; galleryActualSize=true; renderGallery(); }
   function closeGallery() { $("photo-gallery").classList.add("hidden"); clearInterval(galleryTimer); galleryTimer = null; $("gallery-autoplay").textContent = "Play slideshow"; }
-  function openGallery(items, id) { galleryItems = items; galleryIndex = Math.max(0, items.findIndex(item => item.id === id)); resetPhotoTransform(); $("photo-gallery").classList.remove("hidden"); $("photo-gallery").focus(); renderGallery(); }
+  function openGallery(items, id) { if (photoBrowser) return photoBrowser.open(items, id); galleryItems = items; galleryIndex = Math.max(0, items.findIndex(item => item.id === id)); resetPhotoTransform(); $("photo-gallery").classList.remove("hidden"); $("photo-gallery").focus(); renderGallery(); }
   function renderGallery() { const item = galleryItems[galleryIndex]; if (!item) return; const image = $("gallery-image"); image.src = Sanflix.streamURL(item.file); image.style.transform = `translate(${galleryX}px, ${galleryY}px) scale(${galleryScale})`; image.classList.toggle("zoomed", galleryScale > 1); image.classList.toggle("actual-size", galleryActualSize); $("gallery-caption").textContent = item.title || item.filename; $("gallery-count").textContent = `${galleryIndex + 1} / ${galleryItems.length}`; }
   function moveGallery(delta) { if (!galleryItems.length) return; galleryIndex = (galleryIndex + delta + galleryItems.length) % galleryItems.length; resetPhotoTransform(); renderGallery(); }
   function row(name, items, visible, continuing = false) {
@@ -556,7 +559,8 @@
   }
   function render() {
     const positions = modern ? null : carouselPositions();
-    const searching = query.length > 0 || facetActive(),
+    const photoTab = Boolean(photoBrowser && filter === "photo");
+    const searching = query.length > 0 || (!photoTab && facetActive()),
       home = filter === "all" && !searching;
     document.body.classList.toggle(
       "browse-mode",
@@ -574,16 +578,17 @@
     if (modern) {
       document.body.classList.toggle("home-catalog", home);
       for (const id of ["hero-manage", "hero-connect"]) $(id).classList.toggle("hidden", Boolean(media.length));
-      $("filter-menu").classList.toggle("hidden", failed || !media.length);
+      $("filter-menu").classList.toggle("hidden", photoTab || failed || !media.length);
+      $("active-tag-filters").classList.toggle("hidden", photoTab);
       $("filter-menu").classList.toggle("has-filters", facetActive());
       $("browse-heading").classList.toggle("hidden", home && !failed);
       $("channel-shortcuts").classList.toggle("hidden", filter !== "channels" || !channels.some(channel => channel.visible));
     }
     $("sort-control").classList.toggle(
       "hidden",
-      home || failed || !titles.length,
+      photoTab || home || failed || !titles.length,
     );
-    $("browse-title").textContent = searching
+    $("browse-title").textContent = photoTab ? names.photo : searching
       ? (query ? `Results for “${query}”` : (modern && channel?.name) || "Filtered library")
       : names[filter];
     if ($("browse-eyebrow")) $("browse-eyebrow").textContent = searching
@@ -594,7 +599,7 @@
           ? "MAKE YOURSELF AT HOME"
           : "EXPLORE YOUR LIBRARY";
     $("empty-state").classList.add("hidden");
-    $("search-results").classList.toggle("hidden", !searching);
+    $("search-results").classList.toggle("hidden", photoTab || !searching);
     const continuing = Object.keys(progress)
       .sort(
         (a, b) => (progress[b].timestamp || 0) - (progress[a].timestamp || 0),
@@ -617,43 +622,55 @@
         titles.filter((m) => m.category === category),
         !searching && (home || filter === category),
       );
-    const photos = media.filter(isPhoto);
-    const photoHost = $("photos-albums"); photoHost.innerHTML = "";
-    if (photos.length) {
-      const libraries = [...new Map(photos.map(photo => [photo.library_id, photo.library_name || "Photos"])).entries()];
-      photoHost.innerHTML = `<div class="photo-management"><label>Library <select id="photo-library-select">${libraries.map(([id,name]) => `<option value="${esc(id)}">${esc(name)}</option>`).join("")}</select></label><input id="photo-folder-name" class="form-input" placeholder="New folder name"><button id="photo-create-folder" class="btn-info" type="button">Create folder</button><input id="photo-destination" class="form-input" placeholder="Destination folder (for selected photos)"><button id="photo-move-selected" class="btn-info" type="button">Move selected</button><span id="photo-manage-status" role="status"></span></div>`;
-      $("photo-create-folder").onclick = async () => { const libraryId=$("photo-library-select").value, name=$("photo-folder-name").value.trim(); if(!name)return; try { await requestJSON(`/api/admin/libraries/${encodeURIComponent(libraryId)}/create-directory`,{method:"POST",body:{name}}); $("photo-manage-status").textContent=`Created ${name}. Rescan the library to see the empty folder.`; $("photo-folder-name").value=""; } catch(error){$("photo-manage-status").textContent=error.message;} };
-      $("photo-move-selected").onclick = async () => { const selected=[...document.querySelectorAll(".photo-select:checked")].map(input=>media.find(photo=>photo.id===input.value)).filter(Boolean); if(!selected.length){$("photo-manage-status").textContent="Select photos to move.";return;} const libraryId=$("photo-library-select").value; if(selected.some(photo=>photo.library_id!==libraryId)){ $("photo-manage-status").textContent="Selected photos must belong to the chosen library.";return;} const directory=$("photo-destination").value.trim(); try { for(const photo of selected) await requestJSON(`/api/admin/media/${encodeURIComponent(photo.id)}/move`,{method:"POST",body:{directory}}); $("photo-manage-status").textContent=`Moved ${selected.length} photo${selected.length===1?"":"s"}.`; await load(); } catch(error){$("photo-manage-status").textContent=error.message;} };
-    }
-    const albums = new Map();
-    photos.forEach(item => { const key = `${item.library_name || "Photos"}/${String(item.relative_path || item.filename).split("/").slice(0,-1).join("/")}`; if (!albums.has(key)) albums.set(key, []); albums.get(key).push(item); });
-    for (const [name, items] of albums) {
-      const group = document.createElement("section");
-      group.className = "photo-album";
-      group.innerHTML = `<header><h3>${esc(name.split("/").filter(Boolean).pop() || "Library root")}</h3><button type="button" class="btn-info">Open album (${items.length})</button></header><div class="${modern ? "card-grid" : "photo-grid"}"></div>`;
-      group.querySelector("button").onclick = () => {
-        const first = items[0];
-        const folder = String(first.relative_path || first.filename).split("/").slice(0, -1).join("/");
-        const recursive = photos.filter(photo => photo.library_id === first.library_id &&
-          (!folder || String(photo.relative_path || photo.filename).startsWith(folder + "/")))
-          .sort((a,b) => String(a.relative_path || a.filename).localeCompare(String(b.relative_path || b.filename)));
-        openGallery(recursive, first.id);
-      };
-      const slider = group.querySelector("div");
-      slider.dataset.carouselKey = `album:${name}`;
-      for (const item of items) {
-        const card = createCard(item);
-        const check = document.createElement("input");
-        check.type = "checkbox";
-        check.className = "photo-select";
-        check.value = item.id;
-        check.setAttribute("aria-label", `Select ${item.filename} to move`);
-        card.querySelector(".card-thumbnail").appendChild(check);
-        slider.appendChild(card);
+    if (photoBrowser) {
+      if (photoTab || (home && photos.length)) {
+        const needle = query.toLocaleLowerCase();
+        photoBrowser.render(photos, {
+          overview: home,
+          matches: needle ? item => searchableText(item).includes(needle) : undefined,
+        });
       }
-      photoHost.appendChild(group);
+      $("photo-overview-heading").classList.toggle("hidden", !home);
+    } else {
+      const photoHost = $("photos-albums"); photoHost.innerHTML = "";
+      if (photos.length) {
+        const libraries = [...new Map(photos.map(photo => [photo.library_id, photo.library_name || "Photos"])).entries()];
+        photoHost.innerHTML = `<div class="photo-management"><label>Library <select id="photo-library-select">${libraries.map(([id,name]) => `<option value="${esc(id)}">${esc(name)}</option>`).join("")}</select></label><input id="photo-folder-name" class="form-input" placeholder="New folder name"><button id="photo-create-folder" class="btn-info" type="button">Create folder</button><input id="photo-destination" class="form-input" placeholder="Destination folder (for selected photos)"><button id="photo-move-selected" class="btn-info" type="button">Move selected</button><span id="photo-manage-status" role="status"></span></div>`;
+        $("photo-create-folder").onclick = async () => { const libraryId=$("photo-library-select").value, name=$("photo-folder-name").value.trim(); if(!name)return; try { await requestJSON(`/api/admin/libraries/${encodeURIComponent(libraryId)}/create-directory`,{method:"POST",body:{name}}); $("photo-manage-status").textContent=`Created ${name}. Rescan the library to see the empty folder.`; $("photo-folder-name").value=""; } catch(error){$("photo-manage-status").textContent=error.message;} };
+        $("photo-move-selected").onclick = async () => { const selected=[...document.querySelectorAll(".photo-select:checked")].map(input=>media.find(photo=>photo.id===input.value)).filter(Boolean); if(!selected.length){$("photo-manage-status").textContent="Select photos to move.";return;} const libraryId=$("photo-library-select").value; if(selected.some(photo=>photo.library_id!==libraryId)){ $("photo-manage-status").textContent="Selected photos must belong to the chosen library.";return;} const directory=$("photo-destination").value.trim(); try { for(const photo of selected) await requestJSON(`/api/admin/media/${encodeURIComponent(photo.id)}/move`,{method:"POST",body:{directory}}); $("photo-manage-status").textContent=`Moved ${selected.length} photo${selected.length===1?"":"s"}.`; await load(); } catch(error){$("photo-manage-status").textContent=error.message;} };
+      }
+      const albums = new Map();
+      photos.forEach(item => { const key = `${item.library_name || "Photos"}/${String(item.relative_path || item.filename).split("/").slice(0,-1).join("/")}`; if (!albums.has(key)) albums.set(key, []); albums.get(key).push(item); });
+      for (const [name, items] of albums) {
+        const group = document.createElement("section");
+        group.className = "photo-album";
+        group.innerHTML = `<header><h3>${esc(name.split("/").filter(Boolean).pop() || "Library root")}</h3><button type="button" class="btn-info">Open album (${items.length})</button></header><div class="${modern ? "card-grid" : "photo-grid"}"></div>`;
+        group.querySelector("button").onclick = () => {
+          const first = items[0];
+          const folder = String(first.relative_path || first.filename).split("/").slice(0, -1).join("/");
+          const recursive = photos.filter(photo => photo.library_id === first.library_id &&
+            (!folder || String(photo.relative_path || photo.filename).startsWith(folder + "/")))
+            .sort((a,b) => String(a.relative_path || a.filename).localeCompare(String(b.relative_path || b.filename)));
+          openGallery(recursive, first.id);
+        };
+        const slider = group.querySelector("div");
+        slider.dataset.carouselKey = `album:${name}`;
+        for (const item of items) {
+          const card = createCard(item);
+          const check = document.createElement("input");
+          check.type = "checkbox";
+          check.className = "photo-select";
+          check.value = item.id;
+          check.setAttribute("aria-label", `Select ${item.filename} to move`);
+          card.querySelector(".card-thumbnail").appendChild(check);
+          slider.appendChild(card);
+        }
+        photoHost.appendChild(group);
+      }
     }
-    $("photos-section").classList.toggle("hidden", !photos.length || (modern && searching) || (filter !== "all" && filter !== "photo"));
+    $("photos-section").classList.toggle("hidden", photoBrowser
+      ? failed || (!photoTab && (!home || !photos.length))
+      : !photos.length || (modern && searching) || (filter !== "all" && filter !== "photo"));
     const channelHost = $("channels-page"); channelHost.innerHTML = "";
     channels.filter(channel => channel.visible).forEach(channel => {
       const items = channelTitles(channel);
@@ -680,14 +697,16 @@
       filter === "favorites"
         ? list
         : filter === "all"
-          ? modern && searching ? [...titles, ...photos] : titles
+          ? modern && searching && !selectedTags.length ? [...titles, ...photos] : titles
           : filter === "photo" ? photos : filter === "channels" ? channels.flatMap(channelTitles) : titles.filter((m) => m.category === filter);
-    if (queue && selectedChannel) {
+    if (queue && selectedChannel && !photoTab) {
       const selected = channels.find(entry => entry.visible && entry.id === selectedChannel);
       const allowed = new Set(visible.flatMap(episodes).map(item => item.id));
       if (selected) visible = channelTitles(selected).filter(item => allowed.has(item.id));
     }
-    if (searching) {
+    if (photoTab && query) {
+      visible = visible.filter(item => searchableText(item).includes(query.toLocaleLowerCase()));
+    } else if (searching) {
       visible = visible.filter(matchesDiscovery);
       $("search-grid").innerHTML = "";
       sorted(visible).forEach((item) =>
@@ -701,7 +720,7 @@
         : sorted(visible);
       const results = orderedTitles.flatMap(item => episodes(item).filter(entry => !searching || episodeMatchesFilters(entry)));
       browseQueue = queue.ordered(results);
-      $("browse-shuffle").classList.toggle("hidden", !browseQueue.some(queue.isVideo));
+      $("browse-shuffle").classList.toggle("hidden", photoTab || !browseQueue.some(queue.isVideo));
       previewTitles = (home ? featured : orderedTitles).filter(item => episodes(item).some(queue.isPlayable));
       if (!browseQueue.some(item => item.id === previewSelection?.id) &&
           !orderedTitles.some(item => item.id === previewSelection?.id)) previewSelection = null;
@@ -709,15 +728,16 @@
       renderHero();
     }
     if (!modern) updateSliders(positions);
-    $("browse-count").textContent =
-      `${visible.length} ${modern && searching ? (visible.length === 1 ? "result" : "results") : (visible.length === 1 ? "title" : "titles")}${home && !modern ? " in your collection" : ""}`;
+    $("browse-count").textContent = photoTab
+      ? `${visible.length} ${visible.length === 1 ? "photo" : "photos"}`
+      : `${visible.length} ${modern && searching ? (visible.length === 1 ? "result" : "results") : (visible.length === 1 ? "title" : "titles")}${home && !modern ? " in your collection" : ""}`;
     if (failed)
       empty(
         "Your library couldn’t load",
         "Check your connection and try again.",
         true,
       );
-    else if (modern && !media.length && home)
+    else if (photoTab || (modern && !media.length && home))
       return setActiveNavigation(searching);
     else if (modern && !visible.length)
       empty(
@@ -745,7 +765,7 @@
             : "There are no titles in this category yet.",
         true,
       );
-    setActiveNavigation(searching);
+    setActiveNavigation(searching && !photoTab);
   }
   function setActiveNavigation(searching) {
     document.querySelectorAll(".nav-link[data-filter]").forEach((link) => {
@@ -821,7 +841,7 @@
 
     featuredTimer = setTimeout(() => {
       featuredTimer = null;
-      if (titleActions.isOpen() || document.querySelector(".modal-overlay:not(.hidden), .photo-gallery:not(.hidden)")) {
+      if (titleActions.isOpen() || document.querySelector(overlaySelector)) {
         scheduleFeaturedRotation();
         return;
       }
@@ -1197,6 +1217,7 @@
       const data = await requestJSON("/api/media");
       if (!Array.isArray(data)) throw new Error("Invalid library");
       media = data.map(item => isPhoto(item) ? {...item, media_type:"image", category:"photo"} : item);
+      photos = media.filter(isPhoto);
       mediaById = new Map(media.map(item => [item.id, item]));
       [tags, channels] = await Promise.all([
         requestJSON("/api/tags").catch(() => []),
@@ -1290,11 +1311,22 @@
         previews.suspend(false);
         scheduleFeaturedRotation();
       });
+      window.addEventListener("sanflix:photo-viewer-open", () => {
+        previews.suspend(true);
+        stopFeaturedRotation();
+      });
+      window.addEventListener("sanflix:photo-viewer-close", () => {
+        previews.suspend(false);
+        scheduleFeaturedRotation();
+      });
       $("browse-shuffle").onclick = () => {
         const item = queue.random(browseQueue);
         if (item) play(item, browseQueue, true);
       };
-      window.addEventListener("sanflix:catalog-changed", load);
+      window.addEventListener("sanflix:catalog-changed", () => {
+        photoBrowser?.invalidateTags();
+        load();
+      });
       $("hero-manage").onclick = () => $("admin-login-link").click();
       $("hero-connect").onclick = () => {
         $("admin-login-link").click();
@@ -1303,7 +1335,7 @@
       document.addEventListener("keydown", (event) => {
         if (event.key === "/" && !event.ctrlKey && !event.metaKey && event.target instanceof Element &&
             !event.target.closest("input, textarea, select, [contenteditable=true], .modal-overlay") &&
-            !document.querySelector(".modal-overlay:not(.hidden), .photo-gallery:not(.hidden)")) {
+            !document.querySelector(overlaySelector)) {
           event.preventDefault();
           setSearch(true);
         }
@@ -1339,21 +1371,28 @@
     $("tab-settings-modal").addEventListener("click", event => {
       if (event.target === $("tab-settings-modal")) closeTabSettings();
     });
-    $("gallery-prev").onclick = () => moveGallery(-1); $("gallery-next").onclick = () => moveGallery(1); $("gallery-close").onclick = closeGallery;
-    $("gallery-fit").onclick = () => { resetPhotoTransform(); renderGallery(); };
-    $("gallery-actual").onclick = () => { galleryScale=1; galleryX=0; galleryY=0; galleryActualSize=true; renderGallery(); };
-    $("gallery-zoom-in").onclick = () => zoomPhotoTo(galleryScale*1.25);
-    $("gallery-zoom-out").onclick = () => zoomPhotoTo(galleryScale/1.25);
-    $("gallery-autoplay").onclick = () => { if (galleryTimer) { clearInterval(galleryTimer); galleryTimer = null; $("gallery-autoplay").textContent = "Play slideshow"; } else { $("gallery-autoplay").textContent = "Pause slideshow"; galleryTimer = setInterval(() => moveGallery(1), 3500); } };
-    $("gallery-fullscreen").onclick = async () => { try { if (!document.fullscreenElement) await $("photo-gallery").requestFullscreen(); else await document.exitFullscreen(); } catch (_) {} };
-    $("photo-gallery").addEventListener("pointermove", event => { galleryPointer={x:event.clientX,y:event.clientY}; });
-    $("photo-gallery").addEventListener("wheel", event => { if (event.deltaY) { event.preventDefault(); zoomPhotoTo(galleryScale*(event.deltaY<0?1.15:1/1.15),event.clientX,event.clientY); } }, {passive:false});
-    const pointers = new Map(); let dragPoint = null, pinchDistance = 0;
-    const photoImage = $("gallery-image");
-    photoImage.addEventListener("pointerdown", event => { photoImage.setPointerCapture(event.pointerId); pointers.set(event.pointerId, {x:event.clientX,y:event.clientY}); if (pointers.size === 1) dragPoint = {x:event.clientX,y:event.clientY,baseX:galleryX,baseY:galleryY}; else if (pointers.size === 2) { const pts=[...pointers.values()]; pinchDistance=Math.hypot(pts[0].x-pts[1].x,pts[0].y-pts[1].y); } });
-    photoImage.addEventListener("pointermove", event => { if (!pointers.has(event.pointerId)) return; pointers.set(event.pointerId,{x:event.clientX,y:event.clientY}); if (pointers.size === 2) { const pts=[...pointers.values()], distance=Math.hypot(pts[0].x-pts[1].x,pts[0].y-pts[1].y); if (pinchDistance) galleryScale=Math.max(1,Math.min(5,galleryScale*distance/pinchDistance)); pinchDistance=distance; renderGallery(); } else if (galleryScale>1 && dragPoint) { galleryX=dragPoint.baseX+event.clientX-dragPoint.x; galleryY=dragPoint.baseY+event.clientY-dragPoint.y; renderGallery(); } });
-    const releasePointer = event => { pointers.delete(event.pointerId); if (!pointers.size) dragPoint=null; pinchDistance=0; }; photoImage.addEventListener("pointerup",releasePointer); photoImage.addEventListener("pointercancel",releasePointer);
-    document.addEventListener("keydown", event => { if ($("photo-gallery").classList.contains("hidden")) return; if (event.key === "Escape") closeGallery(); else if (["ArrowRight", " "].includes(event.key)) { event.preventDefault(); moveGallery(1); } else if (event.key === "ArrowLeft") moveGallery(-1); else if (event.key === "+" || event.key === "=") zoomPhotoTo(galleryScale*1.25); else if (event.key === "-") zoomPhotoTo(galleryScale/1.25); });
+    if (modern) photoBrowser = window.SanflixPhotos?.create($("photos-albums"), { onReload: load, onNavigate: () => navigate("photo") });
+    $("photo-browse-link")?.addEventListener("click", event => {
+      event.preventDefault();
+      navigate("photo");
+    });
+    if ($("photo-gallery")) {
+      $("gallery-prev").onclick = () => moveGallery(-1); $("gallery-next").onclick = () => moveGallery(1); $("gallery-close").onclick = closeGallery;
+      $("gallery-fit").onclick = () => { resetPhotoTransform(); renderGallery(); };
+      $("gallery-actual").onclick = () => { galleryScale=1; galleryX=0; galleryY=0; galleryActualSize=true; renderGallery(); };
+      $("gallery-zoom-in").onclick = () => zoomPhotoTo(galleryScale*1.25);
+      $("gallery-zoom-out").onclick = () => zoomPhotoTo(galleryScale/1.25);
+      $("gallery-autoplay").onclick = () => { if (galleryTimer) { clearInterval(galleryTimer); galleryTimer = null; $("gallery-autoplay").textContent = "Play slideshow"; } else { $("gallery-autoplay").textContent = "Pause slideshow"; galleryTimer = setInterval(() => moveGallery(1), 3500); } };
+      $("gallery-fullscreen").onclick = async () => { try { if (!document.fullscreenElement) await $("photo-gallery").requestFullscreen(); else await document.exitFullscreen(); } catch (_) {} };
+      $("photo-gallery").addEventListener("pointermove", event => { galleryPointer={x:event.clientX,y:event.clientY}; });
+      $("photo-gallery").addEventListener("wheel", event => { if (event.deltaY) { event.preventDefault(); zoomPhotoTo(galleryScale*(event.deltaY<0?1.15:1/1.15),event.clientX,event.clientY); } }, {passive:false});
+      const pointers = new Map(); let dragPoint = null, pinchDistance = 0;
+      const photoImage = $("gallery-image");
+      photoImage.addEventListener("pointerdown", event => { photoImage.setPointerCapture(event.pointerId); pointers.set(event.pointerId, {x:event.clientX,y:event.clientY}); if (pointers.size === 1) dragPoint = {x:event.clientX,y:event.clientY,baseX:galleryX,baseY:galleryY}; else if (pointers.size === 2) { const pts=[...pointers.values()]; pinchDistance=Math.hypot(pts[0].x-pts[1].x,pts[0].y-pts[1].y); } });
+      photoImage.addEventListener("pointermove", event => { if (!pointers.has(event.pointerId)) return; pointers.set(event.pointerId,{x:event.clientX,y:event.clientY}); if (pointers.size === 2) { const pts=[...pointers.values()], distance=Math.hypot(pts[0].x-pts[1].x,pts[0].y-pts[1].y); if (pinchDistance) galleryScale=Math.max(1,Math.min(5,galleryScale*distance/pinchDistance)); pinchDistance=distance; renderGallery(); } else if (galleryScale>1 && dragPoint) { galleryX=dragPoint.baseX+event.clientX-dragPoint.x; galleryY=dragPoint.baseY+event.clientY-dragPoint.y; renderGallery(); } });
+      const releasePointer = event => { pointers.delete(event.pointerId); if (!pointers.size) dragPoint=null; pinchDistance=0; }; photoImage.addEventListener("pointerup",releasePointer); photoImage.addEventListener("pointercancel",releasePointer);
+      document.addEventListener("keydown", event => { if ($("photo-gallery").classList.contains("hidden")) return; if (event.key === "Escape") closeGallery(); else if (["ArrowRight", " "].includes(event.key)) { event.preventDefault(); moveGallery(1); } else if (event.key === "ArrowLeft") moveGallery(-1); else if (event.key === "+" || event.key === "=") zoomPhotoTo(galleryScale*1.25); else if (event.key === "-") zoomPhotoTo(galleryScale/1.25); });
+    }
     showNetworkLink();
     filter = String(window.location.hash || "").slice(1);
     if (!names[filter]) filter = "all";
@@ -1414,6 +1453,7 @@
     });
     $("search-input").addEventListener("keydown", (e) => {
       if (e.key === "Escape") {
+        e.preventDefault();
         query = "";
         $("search-input").value = "";
         setSearch(false);
@@ -1509,10 +1549,10 @@
       }
     });
     if (modern) window.addEventListener("sanflix-tv-back", event => {
-      if (event.detail === "Escape") return;
+      if (event.detail === "Escape" && (titleActions.isOpen() || modalItem)) return;
       if (titleActions.isOpen()) titleActions.close();
       else if (modalItem && [...document.querySelectorAll(".modal-overlay:not(.hidden)")].at(-1)?.id === "detail-modal") closeModal();
-      else return;
+      else if (filter !== "photo" || !photoBrowser?.back()) return;
       event.preventDefault();
     });
     window.addEventListener("storage", () => {

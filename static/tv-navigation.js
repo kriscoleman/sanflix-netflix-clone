@@ -18,6 +18,7 @@
   }
   if (typeof module === "object" && module.exports) { module.exports = {chooseNext}; return; }
   document.addEventListener("keydown", event => {
+    if (event.defaultPrevented) return;
     const active = document.activeElement;
     const editing = active && (active.matches("input:not([type='checkbox']), textarea, select") || active.isContentEditable);
     if (["Escape", "BrowserBack", "GoBack"].includes(event.key) || (event.key === "Backspace" && !editing)) {
@@ -29,7 +30,7 @@
     // Preserve text editing, range sliders, select menus, and native media controls.
     const leavingText = active && active.matches("input[type='text'], input[type='search']") && ["ArrowUp", "ArrowDown"].includes(event.key);
     if ((editing && !leavingText) || active && active.matches("video, iframe")) return;
-    const gallery = document.querySelector(".photo-gallery:not(.hidden)");
+    const gallery = document.querySelector(".photo-gallery:not(.hidden), .pswp--open");
     if (gallery && ["ArrowLeft", "ArrowRight"].includes(event.key)) return;
     const layer = document.querySelector(".title-action-popover") || [...document.querySelectorAll(".modal-overlay:not(.hidden)")].at(-1) || gallery || document;
     const candidates = [...layer.querySelectorAll("a[href], button, input, select, summary, [tabindex='0']")]

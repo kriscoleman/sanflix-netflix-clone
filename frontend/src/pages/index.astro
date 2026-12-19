@@ -7,8 +7,10 @@ import PreviewSound from "../components/PreviewSound.astro";
 import Shelf from "../components/Shelf.astro";
 import BrowseDialogs from "../components/BrowseDialogs.astro";
 import ManagementDialogs from "../components/ManagementDialogs.astro";
+import PhotoLibrary from "../components/PhotoLibrary.astro";
 import "../styles/browse.css";
 import "../styles/title-actions.css";
+import "../styles/photos.css";
 
 const shelves = [
   ["search-results", "Search results", "search-grid"],
@@ -74,7 +76,7 @@ const shelves = [
       <div id="active-tag-filters" class="active-tag-filters" aria-live="polite"></div>
       <nav id="channel-shortcuts" class="channel-shortcuts hidden" aria-label="Curated channels"></nav>
       {shelves.map(([id, title, grid, category]) => <Shelf id={id} title={title} grid={grid} category={category} search={id === "search-results"} />)}
-      <section class="content-row hidden" id="photos-section"><h2 class="row-title">Photos</h2><div id="photos-albums"></div></section>
+      <PhotoLibrary />
       <section class="content-row hidden" id="channels-section"><h2 class="row-title">Channels</h2><div id="channels-page"></div></section>
       <section class="empty-state hidden" id="empty-state">
         <div class="empty-icon"><Icon name="rectangle-stack" /></div>
@@ -91,8 +93,12 @@ const shelves = [
   <script is:inline src="/static/title-actions.js"></script>
   <script is:inline src="/static/playback-queue.js"></script>
   <script is:inline src="/static/browse-previews.js"></script>
+  <script is:inline src="/static/photo-library.js"></script>
   <script is:inline src="/static/script.js"></script>
   <script is:inline src="/static/admin.js"></script>
   <script is:inline src="/static/share-dialog.js"></script>
   <script is:inline src="/static/tv-navigation.js"></script>
+  <script>
+    import "../scripts/photo-viewer.js";
+  </script>
 </Shell>

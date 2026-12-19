@@ -2,6 +2,7 @@
 
 import json
 import os
+import shutil
 import sqlite3
 import subprocess
 from pathlib import Path
@@ -16,6 +17,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import sanflix_test_env  # noqa: F401
 import app
 import catalog_store
+import generate_thumbnails
 import media_file_service
 import media_library_service
 import metadata_service
@@ -228,6 +230,73 @@ class MediaManagementTests(unittest.TestCase):
         self.assertTrue(all(len(item["tags"]) == 1 for item in tagged))
         self.assertTrue(catalog_store.delete_tag(self.catalog_db, tag["id"]))
         self.assertTrue(catalog_store.delete_channel(self.catalog_db, channel["id"]))
+
+    def test_photo_tags_are_separate_and_legacy_photo_assignments_follow_photos(self):
+        atomic_json(self.catalog, [
+            {"id": "still", "file": "media/Trip/Stairs.jpg", "filename": "Stairs.jpg", "category": "video"},
+            {"id": "movie", "file": "media/Stairs.mp4", "filename": "Stairs.mp4", "category": "movie"},
+        ])
+        video_tag = catalog_store.save_tag(self.catalog_db, {"name": "Travel"})
+        catalog_store.assign_tags(self.catalog_db, ["still", "movie"], [video_tag["id"]])
+        photo_tag, = self.client.get("/api/tags?scope=photo").json
+        self.assertEqual(photo_tag["name"], video_tag["name"])
+        self.assertNotEqual(photo_tag["id"], video_tag["id"])
+        self.assertEqual(photo_tag["item_count"], 1)
+        self.assertEqual(self.client.get("/api/tags").json[0]["item_count"], 1)
+        photos = {item["id"]: item for item in self.client.get("/api/media").json}
+        self.assertEqual(photos["still"]["media_type"], "image")
+        self.assertEqual([tag["id"] for tag in photos["still"]["tags"]], [photo_tag["id"]])
+        self.assertEqual([tag["id"] for tag in photos["movie"]["tags"]], [video_tag["id"]])
+
+        for ids, tag in [(["still"], video_tag), (["movie"], photo_tag), (["still", "movie"], photo_tag)]:
+            result = self.client.post("/api/admin/tags/assign", headers=self.headers,
+                                      json={"item_ids": ids, "tag_ids": [tag["id"]], "mode": "add"})
+            self.assertEqual(result.status_code, 400)
+        for tag, scope in [(photo_tag, "video"), (video_tag, "photo")]:
+            result = self.client.delete(f"/api/admin/tags/{tag['id']}?scope={scope}", headers=self.headers)
+            self.assertEqual(result.status_code, 404)
+        result = self.client.post("/api/admin/tags/assign", headers=self.headers,
+                                  json={"item_ids": ["still"], "tag_ids": [photo_tag["id"]], "mode": "remove"})
+        self.assertEqual(result.status_code, 200)
+        self.assertEqual(self.client.get("/api/media/still").json["tags"], [])
+        self.assertEqual(self.client.get("/api/media/movie").json["tags"][0]["id"], video_tag["id"])
+
+    def test_schema_v1_tags_upgrade_in_place(self):
+        path = self.database / "legacy.sqlite3"
+        with closing(sqlite3.connect(path)) as connection:
+            connection.executescript("""
+                CREATE TABLE tags (id TEXT PRIMARY KEY, name TEXT, category TEXT, color TEXT,
+                                   description TEXT, created_at REAL);
+                CREATE UNIQUE INDEX tags_name_category ON tags(lower(name), lower(category));
+                CREATE TABLE tag_categories (name TEXT PRIMARY KEY COLLATE NOCASE);
+                CREATE TABLE item_tags (item_id TEXT, tag_id TEXT REFERENCES tags(id),
+                                        PRIMARY KEY(item_id, tag_id));
+                INSERT INTO tag_categories VALUES ('Custom');
+                INSERT INTO tags VALUES ('travel', 'Travel', 'Custom', '#000000', '', 0);
+                INSERT INTO item_tags VALUES ('movie', 'travel');
+                PRAGMA user_version=1;
+            """)
+        video_tag, = catalog_store.list_tags(path)
+        self.assertEqual((video_tag["id"], video_tag["scope"], video_tag["item_count"]), ("travel", "video", 1))
+        photo_tag = catalog_store.save_tag(path, {"name": "Travel", "scope": "photo"})
+        self.assertNotEqual(photo_tag["id"], video_tag["id"])
+
+    @unittest.skipUnless(shutil.which("ffmpeg") and shutil.which("ffprobe"), "FFmpeg and FFprobe required")
+    def test_photo_scan_keeps_original_size_and_caches_uncropped_thumbnail(self):
+        photo = self.media / "Portrait.jpg"
+        subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "color=c=red:s=1200x2400",
+                        "-threads", "1", "-frames:v", "1", str(photo)], check=True)
+        original = photo.read_bytes()
+        with patch.object(generate_thumbnails, "THUMBNAILS_DIR", str(self.thumbnails)):
+            entry = scan_media.scan_file(str(photo), str(self.media), "photos")
+            again = scan_media.scan_file(str(photo), str(self.media), "photos")
+        self.assertEqual(entry["media_type"], "image")
+        self.assertEqual((entry["width"], entry["height"]), (1200, 2400))
+        self.assertEqual(entry["thumbnail"], again["thumbnail"])
+        thumb = self.thumbnails / Path(entry["thumbnail"]).name
+        streams = scan_media.get_metadata(thumb)["streams"]
+        self.assertEqual((streams[0]["width"], streams[0]["height"]), (480, 960))
+        self.assertEqual(photo.read_bytes(), original)
 
     def test_addition_dates_survive_managed_and_mounted_library_rescans(self):
         original = self.media / "Original.mp4"
