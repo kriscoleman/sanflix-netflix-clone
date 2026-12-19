@@ -612,7 +612,7 @@
                 }
             }
             function renderPlayerTags() {
-                document.getElementById('player-tags').innerHTML = (mediaData.tags || []).map(tag => `<span class="label-chip">${escapeHTML(tag.name)}<button type="button" data-player-remove="${escapeHTML(tag.id)}" aria-label="Remove ${escapeHTML(tag.name)}">×</button></span>`).join('') || '<span class="muted">No labels</span>';
+                document.getElementById('player-tags').innerHTML = (mediaData.tags || []).map(tag => `<span class="label-chip">${escapeHTML(tag.name)}<button type="button" data-player-remove="${escapeHTML(tag.id)}" aria-label="Remove ${escapeHTML(tag.name)}">×</button></span>`).join('') || '<span class="muted">No tags</span>';
             }
             async function addPlayerLabel(id, name) {
                 const status = document.getElementById('player-manage-status');

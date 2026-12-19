@@ -41,7 +41,7 @@ import modern_ui
 import security_config
 import youtube_stream
 import youtube_catalog
-from media_utils import AUDIO_EXTENSIONS, IMAGE_EXTENSIONS, MEDIA_EXTENSIONS, VIDEO_EXTENSIONS, atomic_json, contained_path, fingerprint, media_id, read_json
+from media_utils import AUDIO_EXTENSIONS, IMAGE_EXTENSIONS, MEDIA_EXTENSIONS, VIDEO_EXTENSIONS, atomic_json, contained_path, fingerprint, media_id as catalog_media_id, read_json
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 MEDIA_DIR = os.path.join(BASE_DIR, 'media')
@@ -807,8 +807,10 @@ def api_admin_channels():
     path = _catalog_path()
     if request.method == 'GET':
         return jsonify(catalog_store.list_channels(path))
+    body = request.get_json(silent=True) or {}
     try:
-        channel = catalog_store.save_channel(path, request.get_json(silent=True) or {})
+        item_ids = _channel_item_ids(body['item_ids']) if 'item_ids' in body else None
+        channel = catalog_store.save_channel(path, body, item_ids=item_ids)
     except ValueError as error:
         return jsonify(error=str(error)), 400
     return jsonify(channel), 201
@@ -830,19 +832,31 @@ def api_admin_channel_delete(channel_id):
     return (jsonify(success=True), 200) if catalog_store.delete_channel(_catalog_path(), channel_id) else (jsonify(error='Channel was not found.'), 404)
 
 
-@app.put('/api/admin/channels/<channel_id>/items')
+def _channel_item_ids(values):
+    if not isinstance(values, list) or any(not isinstance(value, str) or not value for value in values):
+        raise ValueError('Provide a list of media IDs.')
+    if values:
+        known = {item['id'] for item in load_library()}
+        if not set(values).issubset(known):
+            abort(404, description='One or more media items were not found.')
+    return values
+
+
+@app.route('/api/admin/channels/<channel_id>/items', methods=['PUT', 'PATCH'])
 def api_admin_channel_items(channel_id):
     _require_admin()
     body = request.get_json(silent=True) or {}
-    item_ids = body.get('item_ids') or []
-    known = {item['id'] for item in load_library()}
-    if any(item_id not in known for item_id in item_ids):
-        return jsonify(error='One or more media items were not found.'), 404
+    mode = body.get('mode') if request.method == 'PATCH' else 'replace'
+    if request.method == 'PATCH' and mode not in ('add', 'remove'):
+        return jsonify(error='Choose add or remove to change channel membership.'), 400
     try:
-        updated = catalog_store.set_channel_items(_catalog_path(), channel_id, item_ids)
+        item_ids = _channel_item_ids(body.get('item_ids', []))
+        updated = catalog_store.set_channel_items(_catalog_path(), channel_id, item_ids, mode)
     except ValueError as error:
         return jsonify(error=str(error)), 400
-    return (jsonify(success=True), 200) if updated else (jsonify(error='Channel was not found.'), 404)
+    if updated is False:
+        return jsonify(error='Channel was not found.'), 404
+    return jsonify(success=True, items=updated) if request.method == 'PATCH' else jsonify(success=True)
 
 
 def _item_library_and_relative(item):
@@ -1001,7 +1015,7 @@ def api_admin_media_rename(media_id):
         old_relative, new_relative = media_file_service.rename_in_library(library, relative, body.get('filename'))
         if library['managed']:
             new_file = os.path.relpath(os.path.join(library['root'], *new_relative.split('/')), BASE_DIR).replace('\\', '/')
-            new_id = scan_media.generate_id(new_file)
+            new_id = catalog_media_id(new_file)
             _rewrite_managed_catalog(media_id, {media_id: {'id': new_id, 'file': new_file, 'filename': os.path.basename(new_file)}})
             return jsonify(find_item(new_id))
         catalog_store.rename_catalog_item(path, media_id, library['id'], old_relative, new_relative)
@@ -1031,7 +1045,7 @@ def api_admin_media_move(media_id):
         os.rename(media_file_service.resolve_in_library(library, old_relative), destination)
         if library['managed']:
             new_file = os.path.relpath(destination, BASE_DIR).replace('\\', '/')
-            new_id = scan_media.generate_id(new_file)
+            new_id = catalog_media_id(new_file)
             _rewrite_managed_catalog(media_id, {media_id: {'id': new_id, 'file': new_file, 'filename': os.path.basename(new_file)}})
             return jsonify(find_item(new_id))
         catalog_store.rename_catalog_item(catalog_path, media_id, library['id'], old_relative, new_relative)
@@ -1088,7 +1102,7 @@ def api_admin_library_rename_directory(library_id):
                 if file_path == old_base or file_path.startswith(old_base + '/'):
                     suffix = file_path[len(old_base):]
                     new_file = new_base + suffix
-                    new_id = scan_media.generate_id(new_file)
+                    new_id = catalog_media_id(new_file)
                     changes[item['id']] = {'id': new_id, 'file': new_file, 'filename': os.path.basename(new_file)}
             _rewrite_managed_catalog(None, changes)
         else:
@@ -1144,7 +1158,7 @@ def admin_upload():
             return jsonify(error='A file with this name already exists. Rename your upload.'), 409
         relative = os.path.relpath(destination, BASE_DIR).replace('\\', '/')
         request_scan()
-        return jsonify(success=True, id=media_id(relative), message='Upload saved. Updating the library.'), 202
+        return jsonify(success=True, id=catalog_media_id(relative), message='Upload saved. Updating the library.'), 202
     finally:
         Path(temporary).unlink(missing_ok=True)
 

@@ -19,9 +19,9 @@
   if (typeof module === "object" && module.exports) { module.exports = {chooseNext}; return; }
   document.addEventListener("keydown", event => {
     const active = document.activeElement;
-    const editing = active && (active.matches("input, textarea, select") || active.isContentEditable);
+    const editing = active && (active.matches("input:not([type='checkbox']), textarea, select") || active.isContentEditable);
     if (["Escape", "BrowserBack", "GoBack"].includes(event.key) || (event.key === "Backspace" && !editing)) {
-      const back = new CustomEvent("sanflix-tv-back", {cancelable: true});
+      const back = new CustomEvent("sanflix-tv-back", {cancelable: true, detail: event.key});
       if (!root.dispatchEvent(back)) event.preventDefault();
       return;
     }
@@ -29,8 +29,11 @@
     // Preserve text editing, range sliders, select menus, and native media controls.
     const leavingText = active && active.matches("input[type='text'], input[type='search']") && ["ArrowUp", "ArrowDown"].includes(event.key);
     if ((editing && !leavingText) || active && active.matches("video, iframe")) return;
-    const candidates = [...document.querySelectorAll("a[href], button, input, select, summary, [tabindex='0']")]
-      .filter(element => element !== active && !element.disabled && !element.closest(".hidden, [hidden], [inert]") && element.getClientRects().length)
+    const gallery = document.querySelector(".photo-gallery:not(.hidden)");
+    if (gallery && ["ArrowLeft", "ArrowRight"].includes(event.key)) return;
+    const layer = document.querySelector(".destination-picker") || [...document.querySelectorAll(".modal-overlay:not(.hidden)")].at(-1) || gallery || document;
+    const candidates = [...layer.querySelectorAll("a[href], button, input, select, summary, [tabindex='0']")]
+      .filter(element => element !== active && element.tabIndex >= 0 && !element.disabled && !element.closest(".hidden, .skip-link, [hidden], [inert]") && element.getClientRects().length)
       .map(element => ({element, rect: element.getBoundingClientRect()}));
     const next = active && active !== document.body ? chooseNext(active.getBoundingClientRect(), candidates, event.key) : candidates[0]?.element;
     if (next) { event.preventDefault(); next.focus(); next.scrollIntoView({block: "nearest", inline: "nearest"}); }

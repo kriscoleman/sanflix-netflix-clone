@@ -10,13 +10,13 @@ const tabs = [
   { key: "all", label: "Home", icon: "home" },
   { key: "movie", label: "Movies", icon: "film" },
   { key: "series", label: "Series", icon: "tv" },
+  { key: "photo", label: "Photos", icon: "photo" },
+  { key: "channels", label: "Channels", icon: "rectangle-stack" },
   { key: "favorites", label: "My List", icon: "bookmark" },
 ];
 const library = [
   { key: "music", label: "Music", icon: "musical-note" },
   { key: "video", label: "Videos", icon: "video-camera" },
-  { key: "photo", label: "Photos", icon: "photo" },
-  { key: "channels", label: "Channels", icon: "rectangle-stack" },
   { key: "hub", label: "Collections", icon: "folder" },
 ];
 const tools = [
@@ -30,7 +30,7 @@ const tools = [
     <Brand />
     <nav class="primary-nav" aria-label="Main navigation">
       {tabs.map(({ key, label }) => <a class="nav-link" data-filter={browse ? key : undefined} href={key === "all" ? "/" : `/#${key}`}><span>{label}</span></a>)}
-      {tools.map(({ key, href, label }) => <a class:list={["nav-link", href === `/${page}` && "active"]} data-tab-key={browse ? key : undefined} href={href} aria-current={href === `/${page}` ? "page" : undefined}><span>{label}</span></a>)}
+      {tools.map(({ key, href, label }) => <a class:list={["nav-link nav-utility", href === `/${page}` && "active"]} data-tab-key={browse ? key : undefined} href={href} aria-current={href === `/${page}` ? "page" : undefined}><span>{label}</span></a>)}
     </nav>
     <div class="header-actions">
       {browse && <div class="search-container" id="search-container">

@@ -1,4 +1,4 @@
-/* One muted video follows the visible hero or the card the pointer settled on. */
+/* Share one muted preview between the featured area, cards, and title details. */
 (function (root) {
   "use strict";
 
@@ -17,10 +17,12 @@
     video.tabIndex = -1;
 
     let heroItem = null;
+    let detail = null;
     let hovered = null;
     let current = null;
     let timer;
     let heroVisible = false;
+    let detailVisible = false;
     let paused = false;
     const unavailable = new Set();
 
@@ -41,9 +43,9 @@
     }
 
     function update() {
-      const candidate = hovered?.target.isConnected && hover.matches ? hovered
-        : heroVisible && !hero.closest(".hidden, [hidden]") && heroItem ? { target: hero, item: heroItem } : null;
-      if (paused || !enabled() || document.hidden || !candidate || unavailable.has(candidate.item.id)) {
+      const candidate = detail ? (detailVisible ? detail : null) : (hovered?.target.isConnected && hover.matches ? hovered
+        : heroVisible && !hero.closest(".hidden, [hidden]") && heroItem ? { target: hero, item: heroItem } : null);
+      if (paused || !enabled() || document.hidden || !candidate?.item || unavailable.has(candidate.item.id)) {
         stop();
         return;
       }
@@ -56,7 +58,7 @@
         video.play().catch(() => {
           if (current === candidate) stop();
         });
-      }, candidate.target === hero ? 650 : 400);
+      }, candidate === detail ? 180 : candidate.target === hero ? 650 : 400);
     }
 
     function syncPreference() {
@@ -82,9 +84,14 @@
     root.addEventListener("storage", event => {
       if (event.key === preference || event.key === null) syncPreference();
     });
+    let observer;
     if ("IntersectionObserver" in root) {
-      const observer = new IntersectionObserver(([entry]) => {
-        heroVisible = entry.isIntersecting && entry.intersectionRatio >= 0.4;
+      observer = new IntersectionObserver(entries => {
+        for (const entry of entries) {
+          const visible = entry.isIntersecting && entry.intersectionRatio >= 0.4;
+          if (entry.target === hero) heroVisible = visible;
+          else if (entry.target === detail?.target) detailVisible = visible;
+        }
         update();
       }, { threshold: [0, 0.4] });
       observer.observe(hero);
@@ -97,6 +104,16 @@
       feature(item) {
         heroItem = root.SanflixQueue.isVideo(item) ? item : null;
         if (!hovered?.target.isConnected) hovered = null;
+        update();
+      },
+      detail(target, item) {
+        hovered = null;
+        if (target !== detail?.target) {
+          if (detail) observer?.unobserve(detail.target);
+          if (target) observer?.observe(target);
+          detailVisible = Boolean(target);
+        }
+        detail = target ? { target, item: root.SanflixQueue.isVideo(item) ? item : null } : null;
         update();
       },
       card(target, item) {

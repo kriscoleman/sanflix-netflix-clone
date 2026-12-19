@@ -10,25 +10,49 @@ import Icon from "./Icon.astro";
     <div id="tab-settings-options"></div>
   </div>
 </div>
-<div class="modal-overlay hidden" id="detail-modal" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+<div class="modal-overlay detail-view hidden" id="detail-modal" role="dialog" aria-modal="true" aria-labelledby="modal-title">
   <article class="modal-content title-dialog">
-    <button class="modal-close" id="modal-close" type="button" aria-label="Close title details"><Icon name="x-mark" /></button>
-    <div class="modal-backdrop" id="modal-backdrop"></div>
-    <div class="modal-body" id="modal-body">
-      <img class="modal-poster hidden" id="modal-poster" alt="" />
-      <p class="eyebrow" id="modal-category"></p>
-      <h2 id="modal-title" class="modal-title"></h2>
-      <div id="modal-meta" class="modal-meta"></div>
-      <div class="modal-actions">
-        <button class="btn-play" id="modal-play" type="button"><Icon name="play-solid" /> Play</button>
-        <button class="btn-info" id="modal-fav" type="button" aria-pressed="false"><Icon name="plus" /> My List</button>
-        <button class="btn-icon" id="modal-add-to" type="button" aria-label="Add to a channel" title="Add to a channel"><Icon name="rectangle-stack" /></button>
-        <button class="btn-icon" id="modal-download" type="button" aria-label="Download original file" title="Download original file"><Icon name="arrow-down-tray" /></button>
-        <button class="btn-icon" id="modal-share" type="button" aria-label="Share a private link" title="Share a private link"><Icon name="share" /></button>
+    <button class="detail-back btn-info" id="modal-close" type="button"><Icon name="arrow-left" /> Back to browsing</button>
+    <header class="detail-feature">
+      <div class="modal-backdrop" id="modal-backdrop" aria-hidden="true"></div>
+      <div class="detail-gradient" aria-hidden="true"></div>
+      <div class="detail-feature-copy">
+        <p class="eyebrow" id="modal-category"></p>
+        <h2 id="modal-title" class="modal-title"></h2>
+        <div id="modal-meta" class="modal-meta"></div>
+        <div class="modal-actions">
+          <button class="btn-play" id="modal-play" type="button"><Icon name="play-solid" /> Play</button>
+          <button class="btn-info" id="modal-fav" type="button" aria-expanded="false" aria-haspopup="dialog"><Icon name="plus" /> My List</button>
+          <button class="btn-icon" id="modal-download" type="button" aria-label="Download original file" title="Download original file"><Icon name="arrow-down-tray" /></button>
+          <button class="btn-icon" id="modal-share" type="button" aria-label="Share a private link" title="Share a private link"><Icon name="share" /></button>
+        </div>
       </div>
-      <p id="modal-description" class="modal-description"></p>
-      <dl id="modal-facts" class="modal-facts" aria-label="Title metadata"></dl>
-      <div id="modal-tags" class="modal-tags" aria-label="Tags and channels"></div>
+    </header>
+    <div class="detail-body" id="modal-body">
+      <div class="detail-overview">
+        <div class="detail-description">
+          <p id="modal-description" class="modal-description"></p>
+          <dl id="modal-facts" class="modal-facts" aria-label="Title metadata"></dl>
+          <div class="detail-filename">
+            <h3>Filename</h3>
+            <button class="filename-edit" id="browse-rename-reveal" type="button" aria-label="Rename file"><span id="browse-filename-value"></span><Icon name="pencil-square" /></button>
+            <form id="browse-rename-form" class="filename-form hidden">
+              <label class="sr-only" for="browse-filename">Filename</label>
+              <input class="form-input" id="browse-filename" required />
+              <button class="btn-info" type="submit">Save</button>
+              <button class="btn-info" id="browse-rename-cancel" type="button">Cancel</button>
+            </form>
+            <p class="form-status" id="browse-rename-status" role="status"></p>
+          </div>
+        </div>
+        <aside class="detail-tags" aria-labelledby="detail-tags-title">
+          <h3 id="detail-tags-title">Tags</h3>
+          <div class="label-chip-row" id="browse-tag-row"><div id="browse-tag-assigned" class="label-chip-row"></div><button id="browse-tag-reveal" class="label-reveal" type="button" aria-expanded="false" aria-controls="browse-tag-entry"><Icon name="plus" /> Add tag</button></div>
+          <div class="label-entry hidden" id="browse-tag-entry"><input id="browse-tag-input" class="form-input" aria-label="Search or create a tag" placeholder="Find or create a tag" autocomplete="off" /><button id="browse-tag-add" class="btn-info" type="button">Add</button><div id="browse-tag-suggestions" class="label-suggestions hidden"></div></div>
+          <div id="browse-manage-status" class="form-status" role="status"></div>
+          <section class="detail-channels hidden" id="detail-channels"><h3>Channels</h3><div id="modal-tags" class="modal-tags"></div></section>
+        </aside>
+      </div>
       <section class="modal-episodes hidden" id="modal-episodes" aria-labelledby="episodes-title">
         <header class="episode-heading"><h3 id="episodes-title">Episodes</h3>
           <label><span class="sr-only">Select season</span><select id="season-select"></select></label>
@@ -36,18 +60,8 @@ import Icon from "./Icon.astro";
         <div class="episode-list" id="episode-list"></div>
       </section>
       <details class="file-details" id="modal-technical-details">
-        <summary>File details and labels</summary>
+        <summary>Technical details</summary>
         <dl id="modal-technical" class="modal-facts"></dl>
-        <form id="browse-rename-form" class="label-entry">
-          <label class="sr-only" for="browse-filename">Filename</label>
-          <input id="browse-filename" required />
-          <button class="btn-info" type="submit">Rename file</button>
-        </form>
-        <div class="inline-labels">
-          <div class="label-chip-row" id="browse-tag-row"><div id="browse-tag-assigned" class="label-chip-row"></div><button id="browse-tag-reveal" class="label-reveal" type="button" aria-label="Add label"><Icon name="plus" /></button></div>
-          <div class="label-entry hidden" id="browse-tag-entry"><input id="browse-tag-input" class="form-input" aria-label="Search or create a label" placeholder="Search or create a label" autocomplete="off" /><button id="browse-tag-add" class="btn-info" type="button">Add</button><div id="browse-tag-suggestions" class="label-suggestions hidden"></div></div>
-          <div id="browse-manage-status" class="form-status" role="status"></div>
-        </div>
       </details>
     </div>
   </article>

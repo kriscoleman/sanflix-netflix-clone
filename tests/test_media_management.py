@@ -229,6 +229,49 @@ class MediaManagementTests(unittest.TestCase):
         self.assertTrue(catalog_store.delete_tag(self.catalog_db, tag["id"]))
         self.assertTrue(catalog_store.delete_channel(self.catalog_db, channel["id"]))
 
+    def test_create_channel_with_titles_and_edit_membership_individually(self):
+        atomic_json(self.catalog, [
+            {"id": name, "file": f"media/movies/{name}.mp4", "title": name}
+            for name in ("one", "two", "three")
+        ])
+        route = "/api/admin/channels"
+        invalid = self.client.post(route, json={"name": "Missing", "item_ids": ["unknown"]}, headers=self.headers)
+        self.assertEqual(invalid.status_code, 404)
+        self.assertEqual(self.client.get("/api/channels").json, [])
+
+        created = self.client.post(route, json={"name": "Late night", "item_ids": ["two", "one"]}, headers=self.headers)
+        self.assertEqual(created.status_code, 201)
+        self.assertEqual(created.json["items"], ["two", "one"])
+        route += f"/{created.json['id']}/items"
+        added = self.client.patch(route, json={"mode": "add", "item_ids": ["three", "two"]}, headers=self.headers)
+        self.assertEqual(added.json["items"], ["two", "one", "three"])
+        removed = self.client.patch(route, json={"mode": "remove", "item_ids": ["one"]}, headers=self.headers)
+        self.assertEqual(removed.json["items"], ["two", "three"])
+        self.assertEqual(self.client.get("/api/channels").json[0]["items"], ["two", "three"])
+
+        emptied = self.client.put(route, json={"item_ids": []}, headers=self.headers)
+        self.assertEqual(emptied.json, {"success": True})
+        self.assertEqual(self.client.get("/api/channels").json[0]["items"], [])
+
+    def test_rename_managed_file_preserves_tags_and_channels(self):
+        original = self.media / "Film.mp4"
+        original.write_bytes(b"video-bytes")
+        file_path = "media/Film.mp4"
+        media_id = scan_media.generate_id(file_path)
+        atomic_json(self.catalog, [{"id": media_id, "file": file_path, "filename": original.name, "title": "Film"}])
+        tag = catalog_store.save_tag(self.catalog_db, {"name": "Drama", "category": "Genre", "color": "#ffaa00"})
+        catalog_store.assign_tags(self.catalog_db, [media_id], [tag["id"]], "add")
+        catalog_store.save_channel(self.catalog_db, {"name": "Movies"}, item_ids=[media_id])
+
+        response = self.client.post(f"/api/admin/media/{media_id}/rename", json={"filename": "New.mp4"}, headers=self.headers)
+        self.assertEqual(response.status_code, 200, response.get_data(as_text=True))
+        self.assertFalse(original.exists())
+        self.assertEqual((self.media / "New.mp4").read_bytes(), b"video-bytes")
+        self.assertEqual(response.json["filename"], "New.mp4")
+        self.assertEqual(response.json["id"], scan_media.generate_id("media/New.mp4"))
+        self.assertEqual(response.json["tags"][0]["id"], tag["id"])
+        self.assertEqual(self.client.get("/api/channels").json[0]["items"], [response.json["id"]])
+
     def test_database_migration_is_versioned_and_idempotent(self):
         catalog_store.initialize(self.catalog_db, self.media)
         catalog_store.initialize(self.catalog_db, self.media)

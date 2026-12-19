@@ -103,7 +103,7 @@
 .site-header-inner {
   height: var(--header);
   margin-inline: auto;
-  width: min(100%, 1920px);
+  width: 100%;
   padding-inline: var(--gutter);
   @apply flex items-center;
   gap: clamp(1.25rem, 3vw, 3rem);
@@ -630,6 +630,12 @@
   background: #141414;
 }
 
+@media (max-width: 1100px) {
+  .primary-nav .nav-utility { display: none; }
+  .menu-mobile-link { display: flex; }
+  .site-header-inner { gap: 1.1rem; }
+  .primary-nav { gap: 1rem; }
+}
 @media (max-width: 850px) {
   :root {
     --header: 3.8rem;
@@ -637,11 +643,8 @@
   .primary-nav {
     display: none;
   }
-  .menu-mobile-link {
-    display: flex;
-  }
   .bottom-nav {
-    padding: 0.35rem var(--gutter) max(0.4rem, env(safe-area-inset-bottom));
+    padding: 0.35rem max(0.35rem, env(safe-area-inset-left)) max(0.4rem, env(safe-area-inset-bottom)) max(0.35rem, env(safe-area-inset-right));
     position: fixed;
     bottom: 0;
     left: 0;
@@ -656,10 +659,12 @@
     display: grid;
     justify-items: center;
     gap: 0.15rem;
-    padding: 0.35rem;
+    padding: 0.35rem 0.1rem;
     color: var(--muted);
     font-size: 0.655rem;
-    min-width: 3rem;
+    flex: 1 1 0;
+    min-width: 0;
+    text-align: center;
   }
   .bottom-nav .active {
     color: var(--accent-hover);

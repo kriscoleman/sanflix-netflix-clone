@@ -4,5 +4,5 @@ const { id, title, grid, category, search = false } = Astro.props;
 <section class="content-row hidden" id={id} aria-label={title}>
   <h2 class:list={["row-title", search && "sr-only"]}>{title}</h2>
   {category && <a href={`/#${category}`} class="shelf-link" aria-label={`See all ${title.toLowerCase()}`}>See all</a>}
-  <div class={search ? "card-grid" : "card-slider"} id={grid}></div>
+  <div class="card-slider" id={grid}></div>
 </section>

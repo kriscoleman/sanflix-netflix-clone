@@ -504,7 +504,7 @@ def list_channels(path, visible_only=False):
         return result
 
 
-def save_channel(path, values, channel_id=None):
+def save_channel(path, values, channel_id=None, *, item_ids=None):
     initialize(path)
     name = str(values.get("name") or "").strip()
     description = str(values.get("description") or "").strip()
@@ -517,6 +517,8 @@ def save_channel(path, values, channel_id=None):
             connection.execute("""INSERT INTO channels(id,name,description,artwork,visible,created_at) VALUES (?,?,?,?,?,?)
                 ON CONFLICT(id) DO UPDATE SET name=excluded.name,description=excluded.description,artwork=excluded.artwork,visible=excluded.visible""",
                 (channel_id, name, description, artwork, int(bool(values.get("visible", True))), time.time()))
+            if item_ids is not None:
+                _write_channel_items(connection, channel_id, list(dict.fromkeys(item_ids)))
         except sqlite3.IntegrityError as error:
             raise ValueError("A channel with that name already exists.") from error
     return next(channel for channel in list_channels(path) if channel["id"] == channel_id)
@@ -528,18 +530,33 @@ def delete_channel(path, channel_id):
         return connection.execute("DELETE FROM channels WHERE id=?", (channel_id,)).rowcount > 0
 
 
-def set_channel_items(path, channel_id, item_ids):
-    item_ids = list(dict.fromkeys(str(value) for value in item_ids if value))
+def _write_channel_items(connection, channel_id, item_ids):
     if len(item_ids) > 500:
         raise ValueError("A channel can contain up to 500 items.")
+    connection.execute("DELETE FROM channel_items WHERE channel_id=?", (channel_id,))
+    connection.executemany("INSERT INTO channel_items(channel_id,item_id,position) VALUES (?,?,?)",
+                           [(channel_id, item_id, index) for index, item_id in enumerate(item_ids)])
+
+
+def set_channel_items(path, channel_id, item_ids, mode="replace"):
+    item_ids = list(dict.fromkeys(str(value) for value in item_ids if value))
     initialize(path)
     with _connect(path) as connection:
+        connection.execute("BEGIN IMMEDIATE")
         if not connection.execute("SELECT 1 FROM channels WHERE id=?", (channel_id,)).fetchone():
             return False
-        connection.execute("DELETE FROM channel_items WHERE channel_id=?", (channel_id,))
-        connection.executemany("INSERT INTO channel_items(channel_id,item_id,position) VALUES (?,?,?)",
-                               [(channel_id, item_id, index) for index, item_id in enumerate(item_ids)])
-    return True
+        if mode != "replace":
+            current = [row[0] for row in connection.execute(
+                "SELECT item_id FROM channel_items WHERE channel_id=? ORDER BY position,item_id", (channel_id,))]
+            if mode == "add":
+                item_ids = list(dict.fromkeys(current + item_ids))
+            elif mode == "remove":
+                removed = set(item_ids)
+                item_ids = [item_id for item_id in current if item_id not in removed]
+            else:
+                raise ValueError("Choose add or remove to change channel membership.")
+        _write_channel_items(connection, channel_id, item_ids)
+    return item_ids
 
 
 def rename_catalog_item(path, item_id, library_id, old_relative, new_relative):

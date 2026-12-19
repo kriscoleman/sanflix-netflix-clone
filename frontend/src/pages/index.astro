@@ -21,6 +21,7 @@ const shelves = [
 ];
 ---
 <Shell title="Sanflix" bodyClass="catalog-page">
+  <div id="browse-surface">
   <Header />
   <main id="catalog" class="catalog" tabindex="-1">
     <section class="hero" id="hero" aria-labelledby="hero-title">
@@ -74,6 +75,7 @@ const shelves = [
     </section>
   </main>
   <Footer browse />
+  </div>
   <BrowseDialogs />
   <ManagementDialogs />
   <script is:inline src="/static/common.js"></script>
@@ -82,4 +84,5 @@ const shelves = [
   <script is:inline src="/static/script.js"></script>
   <script is:inline src="/static/admin.js"></script>
   <script is:inline src="/static/share-dialog.js"></script>
+  <script is:inline src="/static/tv-navigation.js"></script>
 </Shell>

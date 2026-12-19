@@ -439,7 +439,7 @@
           const count = tagIds.filter(id => assigned.has(id)).length;
           return mode === "all" ? count === tagIds.length : count > 0;
         });
-        if (!matches.length) { statusBox.textContent = "No titles match those labels yet."; return; }
+        if (!matches.length) { statusBox.textContent = "No titles match those tags yet."; return; }
         const channel = await api("/api/admin/channels", {method:"POST", body:{name:document.getElementById("channel-tag-name").value.trim(), description:`Created from ${tagIds.map(id => manager.tags.find(tag => tag.id === id)?.name).filter(Boolean).join(mode === "all" ? " + " : " or ")}`, visible:true}});
         await api(`/api/admin/channels/${channel.id}/items`, {method:"PUT", body:{item_ids:matches.map(item => item.id)}});
         channelForm.reset(); await loadManager(); statusBox.textContent = `Created “${channel.name}” with ${matches.length} titles.`;

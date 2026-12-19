@@ -145,9 +145,13 @@ test("My List updates every shelf and removal produces a useful empty state", as
     d.querySelector("#movies-grid .card-fav").getAttribute("aria-pressed"),
     "true",
   );
+  assert.equal(d.querySelector('[data-destination="my-list"]').checked, true);
+  click(".destination-done");
   click('.nav-links [data-filter="favorites"]');
   assert.equal(visible("movies-section"), false);
   click("#favorites-grid .card-fav");
+  click('[data-destination="my-list"]');
+  click(".destination-done");
   assert.equal(visible("empty-state"), true);
   assert.match(d.getElementById("empty-title").textContent, /favorites/);
   assert.equal(d.querySelectorAll("#favorites-grid .media-card").length, 0);
