@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="referrer" content="no-referrer" />
     <meta name="robots" content="noindex, nofollow" />
-    <title>{% if available %}{{ title }} — SANFLIX{% else %}Link unavailable — SANFLIX{% endif %}</title>
+    <title>{% if available %}{{ title }} — FLIXX{% else %}Link unavailable — FLIXX{% endif %}</title>
     <link rel="icon" href="/static/favicon.svg" type="image/svg+xml" />
     <link rel="stylesheet" href="/static/style.css" />
     <link rel="stylesheet" href="/static/share.css" />
@@ -42,7 +42,7 @@
         sender for a new link.
       </p>
       {% endif %}
-      <p class="site-credit">Made by {% include '_credit.html' %}</p>
+      <p class="site-credit">{% include '_credit.html' %}</p>
     </main>
     {% if available %}
     {% if allow_stream %}<script src="/static/vendor/hls.min.js" defer></script>{% endif %}

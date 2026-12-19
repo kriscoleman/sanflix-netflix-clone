@@ -2,7 +2,9 @@
             'use strict';
             const {readStore, writeStore, streamURL, requestJSON, escapeHTML, displayTitle} = Sanflix;
             // ─── State ───
-            const mediaId = document.getElementById('player-config').dataset.mediaId;
+            const playerConfig = document.getElementById('player-config');
+            const mediaId = playerConfig.dataset.mediaId;
+            const returnTo = playerConfig.dataset.returnTo || '/';
             let mediaData = null;
             let allMedia = [];
             let isPlaying = false;
@@ -27,6 +29,15 @@
             let selectedAudio = null;
             let audioRequest = 0;
             let autoplayAfterLoad = true;
+            let lastInputMode = 'pointer';
+
+            function playerUrl(id) {
+                return `/player/${encodeURIComponent(id)}?return_to=${encodeURIComponent(returnTo)}`;
+            }
+            function backToLibrary() {
+                clearTimeout(nextTimer);
+                window.location.assign(returnTo);
+            }
 
             // ─── Elements ───
             const video = document.getElementById('video');
@@ -84,8 +95,10 @@
                     document.getElementById('player-title').textContent = displayTitle({...mediaData, show: null});
                     const show = [mediaData.show];
                     if (mediaData.season) show.push('Season ' + mediaData.season);
-                    if (mediaData.episode) show.push('Episode ' + mediaData.episode);
                     document.getElementById('player-show-info').textContent = show.filter(Boolean).join(' · ');
+                    document.getElementById('player-episode-number').textContent = mediaData.episode ? 'Episode ' + mediaData.episode : '';
+                    const episodeNumberButton = document.getElementById('btn-episode-numbers');
+                    episodeNumberButton.classList.toggle('hidden', !mediaData.episode);
                     document.title = mediaData.title + ' — SANFLIX';
                     timeTotal.textContent = formatTime(totalDuration);
                     if (mediaData.media_type === 'audio') video.poster = '/static/audio.svg';
@@ -104,7 +117,7 @@
                     console.error('Player initialization failed:', error);
                     setLoadingHint(error.message || 'Unable to load this media. Return to the library and retry.');
                     controls.classList.add('visible');
-                    document.getElementById('btn-back').onclick = () => { window.location.href = '/'; };
+                    document.getElementById('btn-back').onclick = backToLibrary;
                 }
             }
 
@@ -131,6 +144,7 @@
                     finished = false;
                     updatePlayIcon();
                     loading.classList.add('hidden');
+                    showControls();
                 });
                 video.addEventListener('pause', () => { isPlaying = false; updatePlayIcon(); showControls(); });
                 video.addEventListener('error', () => {
@@ -326,8 +340,17 @@
                 document.getElementById('btn-hls').addEventListener('click', openHLSPanel);
 
                 // Back
-                document.getElementById('btn-back').addEventListener('click', () => {
-                    window.location.href = '/';
+                document.getElementById('btn-back').addEventListener('click', backToLibrary);
+
+                // Episode number visibility
+                document.getElementById('btn-episode-numbers').addEventListener('click', () => {
+                    const hidden = document.body.classList.toggle('hide-episode-numbers');
+                    const button = document.getElementById('btn-episode-numbers');
+                    button.setAttribute('aria-pressed', String(hidden));
+                    const label = hidden ? 'Show episode numbers' : 'Hide episode numbers';
+                    button.setAttribute('aria-label', label);
+                    button.title = label;
+                    showControls();
                 });
 
                 // Metadata panel
@@ -340,7 +363,10 @@
                 video.addEventListener('ended', onVideoEnded);
 
                 // Mouse move — show/hide controls
-                document.addEventListener('mousemove', showControls);
+                document.addEventListener('mousemove', () => { lastInputMode = 'pointer'; showControls(); });
+                document.addEventListener('pointerdown', () => { lastInputMode = 'pointer'; }, true);
+                controls.addEventListener('focusin', showControls);
+                controls.addEventListener('focusout', () => setTimeout(showControls, 0));
 
                 // Initially show controls, then auto-hide
                 showControls();
@@ -403,14 +429,12 @@
                 document.body.classList.add('controls-visible');
                 clearTimeout(controlsTimeout);
                 controlsTimeout = setTimeout(() => {
-                    if (isPlaying && !document.activeElement?.closest('.player-controls') &&
-                        !document.getElementById('metadata-panel').classList.contains('open') &&
-                        !document.getElementById('episode-sidebar').classList.contains('open')) {
-                        controls.classList.remove('visible');
-                        document.body.classList.remove('controls-visible');
-                        // Close panels too
+                    const keyboardFocus = lastInputMode === 'keyboard' && controls.contains(document.activeElement);
+                    if (isPlaying && !keyboardFocus) {
                         document.getElementById('metadata-panel').classList.remove('open');
                         document.getElementById('episode-sidebar').classList.remove('open');
+                        controls.classList.remove('visible');
+                        document.body.classList.remove('controls-visible');
                     }
                 }, 3000);
             }
@@ -420,19 +444,31 @@
                 panel.classList.toggle('open');
 
                 if (panel.classList.contains('open') && mediaData) {
+                    setupPlayerManageTools();
                     document.getElementById('meta-title').textContent = mediaData.title;
                     const items = document.getElementById('meta-items');
                     items.innerHTML = '';
 
+                    const technical = mediaData.technical || {};
                     const fields = [
                         ['Duration', mediaData.duration],
-                        ['Resolution', mediaData.resolution],
+                        ['Resolution', technical.resolution || mediaData.resolution],
+                        ['Container', technical.container],
+                        ['Video codec', technical.video_codec || mediaData.codec],
+                        ['Frame rate', technical.frame_rate ? `${technical.frame_rate} fps` : null],
                         ['Bitrate', mediaData.bitrate],
-                        ['Codec', mediaData.codec],
                         ['File Size', mediaData.size],
                         ['Category', mediaData.category],
-                        ['Filename', mediaData.filename]
+                        ['Filename', mediaData.filename],
+                        ['Audio tracks', (technical.audio_tracks || []).map(track => [track.codec, track.language, track.channel_layout || (track.channels ? `${track.channels} ch` : ''), track.title].filter(Boolean).join(' · ')).join('\n')],
+                        ['Subtitle tracks', (technical.subtitle_tracks || []).map(track => [track.codec, track.language, track.title].filter(Boolean).join(' · ')).join('\n')]
                     ];
+
+                    const metadata = mediaData.metadata || {};
+                    for (const [label, key] of [['Release year', 'year'], ['Genre', 'genre'], ['Director', 'director'], ['Cast', 'cast'], ['Rating', 'content_rating'], ['Language', 'language']]) {
+                        const value = metadata[key];
+                        if (value) fields.push([label, Array.isArray(value) ? value.join(', ') : value]);
+                    }
 
                     if (mediaData.show) fields.unshift(['Show', mediaData.show]);
                     if (mediaData.season) fields.push(['Season', mediaData.season]);
@@ -442,12 +478,61 @@
                         if (value) {
                             const div = document.createElement('div');
                             div.className = 'meta-item';
-                            div.innerHTML = `<span class="meta-label">${label}</span><span class="meta-value">${escapeHTML(value)}</span>`;
+                            div.innerHTML = `<span class="meta-label">${escapeHTML(label)}</span><span class="meta-value">${escapeHTML(String(value))}</span>`;
                             items.appendChild(div);
                         }
                     });
                 }
             }
+
+            let playerTags = null;
+            async function setupPlayerManageTools() {
+                const status = document.getElementById('player-manage-status');
+                if (playerTags === null) {
+                    try { playerTags = await requestJSON('/api/tags'); }
+                    catch (error) { playerTags = []; status.textContent = error.message; }
+                    document.getElementById('player-rename').value = mediaData.filename || '';
+                    document.getElementById('player-tag-entry').classList.add('hidden');
+                    renderPlayerTags();
+                }
+            }
+            function renderPlayerTags() {
+                document.getElementById('player-tags').innerHTML = (mediaData.tags || []).map(tag => `<span class="label-chip">${escapeHTML(tag.name)}<button type="button" data-player-remove="${escapeHTML(tag.id)}" aria-label="Remove ${escapeHTML(tag.name)}">×</button></span>`).join('') || '<span class="muted">No labels</span>';
+            }
+            async function addPlayerLabel(id, name) {
+                const status = document.getElementById('player-manage-status');
+                try {
+                    let tag = playerTags.find(candidate => candidate.id === id);
+                    document.getElementById('player-tag-suggestions').classList.add('hidden');
+                    if (!tag && name) { tag = await requestJSON('/api/admin/tags', {method:'POST', body:{name, category:'Custom', color:'#8b7cff', description:''}}); playerTags.push(tag); }
+                    if (!tag) return;
+                    await requestJSON('/api/admin/tags/assign', {method:'POST', body:{item_id:mediaId, tag_ids:[tag.id], mode:'add'}});
+                    mediaData.tags = [...(mediaData.tags || []), tag]; document.getElementById('player-tag-input').value = ''; document.getElementById('player-tag-suggestions').classList.add('hidden'); renderPlayerTags();
+                    document.getElementById('player-tag-entry').classList.add('hidden');
+                } catch (error) { status.textContent = error.message; }
+            }
+            function updatePlayerSuggestions() {
+                const input = document.getElementById('player-tag-input'), value = input.value.trim().toLocaleLowerCase();
+                const matches = (playerTags || []).filter(tag => tag.name.toLocaleLowerCase().includes(value) && !(mediaData.tags || []).some(assigned => assigned.id === tag.id)).slice(0,8);
+                const exact = (playerTags || []).some(tag => tag.name.toLocaleLowerCase() === value);
+                const options = matches.map(tag => `<button type="button" data-player-add="${escapeHTML(tag.id)}">${escapeHTML(tag.name)} <small>${escapeHTML(tag.category)}</small></button>`);
+                if (value && !exact) options.push(`<button type="button" data-player-create="1">Create “${escapeHTML(input.value.trim())}”</button>`);
+                const box = document.getElementById('player-tag-suggestions'); box.innerHTML = options.join(''); box.classList.toggle('hidden', !options.length);
+            }
+            document.getElementById('player-tags').addEventListener('click', async event => {
+                const button = event.target.closest('[data-player-remove]'); if (!button) return;
+                try { await requestJSON('/api/admin/tags/assign', {method:'POST', body:{item_id:mediaId, tag_ids:[button.dataset.playerRemove], mode:'remove'}}); mediaData.tags = (mediaData.tags || []).filter(tag => tag.id !== button.dataset.playerRemove); renderPlayerTags(); }
+                catch (error) { document.getElementById('player-manage-status').textContent = error.message; }
+            });
+            document.getElementById('player-tag-input').addEventListener('input', updatePlayerSuggestions);
+            document.getElementById('player-tag-reveal').addEventListener('click', () => { const entry = document.getElementById('player-tag-entry'); entry.classList.remove('hidden'); document.getElementById('player-tag-input').focus(); });
+            document.getElementById('player-tag-input').addEventListener('keydown', event => { if (event.key !== 'Enter') return; event.preventDefault(); const first = document.querySelector('#player-tag-suggestions [data-player-add]'); const value = event.currentTarget.value.trim(); if (first) addPlayerLabel(first.dataset.playerAdd); else if (value) { const exact = playerTags.find(tag => tag.name.toLocaleLowerCase() === value.toLocaleLowerCase()); addPlayerLabel(exact?.id, exact ? null : value); } });
+            document.getElementById('player-tag-add').addEventListener('click', () => { const value = document.getElementById('player-tag-input').value.trim(); if (!value) return; const exact = playerTags.find(tag => tag.name.toLocaleLowerCase() === value.toLocaleLowerCase()); addPlayerLabel(exact?.id, exact ? null : value); });
+            document.getElementById('player-tag-suggestions').addEventListener('click', event => { const add = event.target.closest('[data-player-add]'); if (add) addPlayerLabel(add.dataset.playerAdd); else if (event.target.closest('[data-player-create]')) addPlayerLabel(null, document.getElementById('player-tag-input').value.trim()); });
+            document.getElementById('player-rename-btn').addEventListener('click', async () => {
+                try { await requestJSON(`/api/admin/media/${encodeURIComponent(mediaId)}/rename`, {method:'POST', body:{filename:document.getElementById('player-rename').value}}); document.getElementById('player-manage-status').textContent = 'File renamed.'; mediaData.filename = document.getElementById('player-rename').value; }
+                catch (error) { document.getElementById('player-manage-status').textContent = error.message; }
+            });
 
             // ─── Episodes ───
             function setupEpisodes() {
@@ -460,7 +545,7 @@
                 if (nextEp) {
                     btnNext.classList.remove('hidden');
                     btnNext.addEventListener('click', () => {
-                        window.location.href = `/player/${nextEp.id}`;
+                        window.location.replace(playerUrl(nextEp.id));
                     });
                 }
 
@@ -525,7 +610,7 @@
                             </div>
                         `;
                             item.addEventListener('click', () => {
-                                window.location.href = `/player/${ep.id}`;
+                                window.location.replace(playerUrl(ep.id));
                             });
                             group.appendChild(item);
                         });
@@ -550,17 +635,31 @@
                 // Give viewers a visible, cancellable transition to the next episode.
                 const nextEp = findNextEpisode();
                 if (nextEp) {
+                    document.getElementById('up-next-label').textContent = 'UP NEXT';
                     document.getElementById('up-next').classList.remove('hidden');
                     document.getElementById('up-next-title').textContent = nextEp.title;
                     const playNext = () => {
                         clearTimeout(nextTimer);
-                        window.location.href = `/player/${nextEp.id}`;
+                        window.location.replace(playerUrl(nextEp.id));
                     };
                     document.getElementById('up-next-play').onclick = playNext;
                     document.getElementById('up-next-cancel').onclick = () => {
                         clearTimeout(nextTimer); document.getElementById('up-next').classList.add('hidden');
                     };
                     nextTimer = setTimeout(playNext, 10000);
+                } else {
+                    document.getElementById('up-next-label').textContent = 'PLAYBACK FINISHED';
+                    document.getElementById('up-next').classList.remove('hidden');
+                    document.getElementById('up-next-title').textContent = 'Returning to your library…';
+                    const returnButton = document.getElementById('up-next-play');
+                    returnButton.textContent = 'Back to results';
+                    returnButton.onclick = backToLibrary;
+                    document.getElementById('up-next-cancel').textContent = 'Stay here';
+                    document.getElementById('up-next-cancel').onclick = () => {
+                        clearTimeout(nextTimer);
+                        document.getElementById('up-next').classList.add('hidden');
+                    };
+                    nextTimer = setTimeout(backToLibrary, 10000);
                 }
                 showControls();
             }
@@ -612,6 +711,8 @@
             // ─── Keyboard Shortcuts ───
             function setupKeyboard() {
                 document.addEventListener('keydown', (e) => {
+                    lastInputMode = 'keyboard';
+                    if (e.key === 'Tab') showControls();
                     if (e.key === 'Escape') {
                         if (document.getElementById('hls-panel').classList.contains('show')) { closeHLSPanel(); return; }
                         for (const id of ['metadata-panel', 'episode-sidebar']) {
@@ -672,7 +773,7 @@
                             if (document.fullscreenElement) {
                                 document.exitFullscreen();
                             } else {
-                                window.location.href = '/';
+                                backToLibrary();
                             }
                             break;
                     }

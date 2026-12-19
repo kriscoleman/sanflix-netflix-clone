@@ -7,7 +7,7 @@
       name="viewport"
       content="width=device-width, initial-scale=1, viewport-fit=cover"
     />
-    <title>SANFLIX Player</title>
+    <title>FLIXX Player</title>
     <link rel="stylesheet" href="/static/style.css" />
     <link rel="stylesheet" href="/static/player-base.css" />
 
@@ -137,8 +137,12 @@
         <div>
           <div class="player-title" id="player-title">Loading...</div>
           <div class="player-show-info" id="player-show-info"></div>
+          <div class="player-show-info" id="player-episode-number"></div>
           <div class="player-show-info" id="playback-mode" aria-live="polite"></div>
         </div>
+        <button class="ctrl-btn hidden" id="btn-episode-numbers" type="button" aria-label="Hide episode numbers" aria-pressed="false" title="Hide episode numbers">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z"></path><circle cx="12" cy="12" r="3"></circle></svg>
+        </button>
         {% include '_appearance_toggle.html' %}
       </div>
 
@@ -382,8 +386,15 @@
         &times;
       </button>
       <h3 id="meta-title">Video Info</h3>
+      <section class="player-manage-tools"><div class="label-chip-row" id="player-tag-row"><div id="player-tags" class="label-chip-row"></div><button id="player-tag-reveal" class="label-reveal" type="button" aria-label="Add label">+</button></div>
+        <div class="label-entry hidden" id="player-tag-entry"><input id="player-tag-input" class="form-input" placeholder="Search or create a label…" autocomplete="off"><button id="player-tag-add" type="button" aria-label="Add label">Add</button><div id="player-tag-suggestions" class="label-suggestions hidden"></div></div>
+        <div id="player-manage-status" role="status"></div>
+      </section>
       <div id="meta-items"></div>
-      <p class="site-credit">Made by {% include '_credit.html' %}</p>
+      <section class="player-manage-tools"><h4>File</h4>
+        <label for="player-rename">Filename</label><input id="player-rename" class="form-input" aria-label="Filename"><button class="btn-info" id="player-rename-btn" type="button">Save filename</button>
+      </section>
+      <p class="site-credit">{% include '_credit.html' %}</p>
     </div>
 
     <!-- Episode Sidebar -->
@@ -399,7 +410,7 @@
     </div>
 
     <div class="up-next hidden" id="up-next" role="status">
-      <div><span>UP NEXT</span><strong id="up-next-title"></strong></div>
+      <div><span id="up-next-label">UP NEXT</span><strong id="up-next-title"></strong></div>
       <button id="up-next-play" class="btn-play">Play next</button
       ><button id="up-next-cancel" class="btn-info">Stay here</button>
     </div>
@@ -408,6 +419,7 @@
     <script
       id="player-config"
       data-media-id="{{ media_id }}"
+      data-return-to="{{ return_to }}"
       src="/static/player.js"
     ></script>
   </body>

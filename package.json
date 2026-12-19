@@ -1,9 +1,9 @@
 {
-  "name": "sanflix",
+  "name": "flixx",
   "version": "1.0.0",
   "private": true,
-  "description": "SANFLIX: a personal media streaming app (Python/Flask) with a Netflix-style interface. npm only runs the launcher and the optional tests.",
-  "author": "Santhosh A",
+  "description": "FLIXX: a personal media streaming app (Python/Flask). npm runs the launcher and optional tests.",
+  "author": "Santhosh A (@A-Santhosh-Hub)",
   "homepage": "https://a-santhosh-hub.github.io/in/",
   "engines": {
     "node": ">=18"

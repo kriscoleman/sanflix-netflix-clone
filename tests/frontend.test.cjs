@@ -36,6 +36,7 @@ class Element {
     querySelectorAll() { return []; }
     appendChild(child) { this.children.push(child); return child; }
     append(child) { this.children.push(child); }
+    replaceChildren(...children) { this.children = children; }
     setAttribute(key, value) { this.attributes[key] = value; }
     removeAttribute(key) { delete this.attributes[key]; if (key === 'src') this.src = ''; }
     getBoundingClientRect() { return {left: 0, width: 100}; }
@@ -47,7 +48,7 @@ class Element {
     remove() {}
 }
 
-async function environment({audioTracks = [], savedAudio, strategy = 'direct', autoHLS = false, native = false, missingHLS = false, corrupt = false, blocked = false, main = false, nextEpisode = false} = {}) {
+async function environment({audioTracks = [], savedAudio, strategy = 'direct', autoHLS = false, native = false, missingHLS = false, corrupt = false, blocked = false, main = false, nextEpisode = false, returnTo = '/', sessionData = new Map(), browseURL = {pathname: '/', search: '', hash: ''}, initialScrollY = 0} = {}) {
     const elements = new Map();
     const get = id => {
         if (!elements.has(id)) elements.set(id, new Element());
@@ -68,6 +69,7 @@ async function environment({audioTracks = [], savedAudio, strategy = 'direct', a
     const nav = ['all', 'series', 'movie'].map(filter => { const node = new Element(); node.dataset.filter = filter; return node; });
     document.querySelectorAll = selector => selector.includes('.nav-link') ? nav : [];
     get('player-config').dataset.mediaId = item.id;
+    get('player-config').dataset.returnTo = returnTo;
     const video = get('video');
     Object.assign(video, {duration: 1000, currentTime: 0, paused: true, ended: false, volume: 1,
         buffered: {length: 0}, play() { this.paused = false; return Promise.resolve(); },
@@ -85,7 +87,9 @@ async function environment({audioTracks = [], savedAudio, strategy = 'direct', a
         destroy() { this.destroyed = true; }
     }
     const context = {document, console, URLSearchParams, Element,
-        location: {href: '', reload() {}}, scrollY: 0,
+        location: {href: '', ...browseURL, reload() {}, assign(url) { this.href = url; }, replace(url) { this.href = url; }}, scrollY: initialScrollY,
+        scrollTo(options) { this.scrollY = options.top; },
+        sessionStorage: {getItem(key) { return sessionData.get(key) ?? null; }, setItem(key, value) { sessionData.set(key, value); }, removeItem(key) { sessionData.delete(key); }},
         localStorage: {getItem(key) { if (blocked) throw new Error('blocked'); return corrupt ? '{bad' : stored.get(key) ?? null; },
             setItem(key, value) { if (blocked) throw new Error('blocked'); stored.set(key, value); }},
         fetch: async (url, options = {}) => {
@@ -244,6 +248,21 @@ test('search then category navigation restores visible sections', async () => {
     assert.equal(e.get('search-results').classList.contains('hidden'), true);
 });
 
+test('playing from filtered search restores the same query, URL, and scroll position', async () => {
+    const sessionData = new Map();
+    const browseURL = {pathname: '/', search: '?source=library', hash: '#series'};
+    const first = await environment({main: true, sessionData, browseURL, initialScrollY: 640});
+    first.get('search-input').value = 'detective';
+    await first.get('search-input').fire('input');
+    await first.get('hero-play').onclick();
+    assert.match(first.context.location.href, /return_to=%2F%3Fsource%3Dlibrary%23series/);
+
+    const restored = await environment({main: true, sessionData, browseURL});
+    assert.equal(restored.get('search-input').value, 'detective');
+    assert.match(restored.get('browse-title').textContent, /detective/);
+    assert.equal(restored.context.scrollY, 640);
+});
+
 test('broken and unavailable storage do not prevent initialization', async () => {
     for (const options of [{corrupt: true}, {blocked: true}]) {
         const e = await environment(options);
@@ -383,4 +402,27 @@ test('next episode transition can be cancelled', async () => {
     for (const fn of [...e.timers.values()]) fn();
     assert.equal(e.context.location.href, '');
     assert.equal(e.get('up-next').classList.contains('hidden'), true);
+});
+
+test('player controls hide after playback idles and back returns to the saved browse URL', async () => {
+    const e = await environment({returnTo: '/?q=detectives#series'});
+    await e.video.fire('playing');
+    assert.equal(e.get('player-controls').classList.contains('visible'), true);
+    const lastTimer = [...e.timers.entries()].at(-1);
+    lastTimer?.[1]();
+    assert.equal(e.get('player-controls').classList.contains('visible'), false);
+    await e.get('btn-back').fire('click');
+    assert.equal(e.context.location.href, '/?q=detectives#series');
+});
+
+test('episode numbers can be hidden and shown from the player', async () => {
+    const e = await environment();
+    const toggle = e.get('btn-episode-numbers');
+    assert.equal(toggle.classList.contains('hidden'), false);
+    await toggle.fire('click');
+    assert.equal(e.context.document.body.classList.contains('hide-episode-numbers'), true);
+    assert.equal(toggle.attributes['aria-pressed'], 'true');
+    await toggle.fire('click');
+    assert.equal(e.context.document.body.classList.contains('hide-episode-numbers'), false);
+    assert.equal(toggle.attributes['aria-pressed'], 'false');
 });

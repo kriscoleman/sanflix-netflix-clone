@@ -1,4 +1,4 @@
-"""Startup security settings: distinct viewer/admin passwords and a stable session secret.
+"""Startup security settings: viewer password and stable session secret.
 
 Production (the default) refuses to start unless every secret is configured. Set SANFLIX_DEV=1
 for local development, where missing secrets are generated for that run only.
@@ -10,7 +10,6 @@ import secrets
 from dataclasses import dataclass, field
 from pathlib import Path
 
-ADMIN_VAR = 'SANFLIX_ADMIN_PASSWORD'
 VIEW_VAR = 'SANFLIX_VIEW_PASSWORD'
 SECRET_VAR = 'SANFLIX_SECRET_KEY'
 MIN_PASSWORD_LENGTH = 12
@@ -23,7 +22,6 @@ class ConfigError(RuntimeError):
 
 @dataclass
 class Settings:
-    admin_password: str
     view_password: str
     secret_key: str
     development: bool
@@ -51,7 +49,7 @@ def load_env_file(path, environ):
 
 def load(environ):
     development = environ.get('SANFLIX_DEV') == '1'
-    values = {name: environ.get(name, '') for name in (ADMIN_VAR, VIEW_VAR, SECRET_VAR)}
+    values = {name: environ.get(name, '') for name in (VIEW_VAR, SECRET_VAR)}
     generated, problems = {}, []
     for name in values:
         if values[name]:
@@ -62,16 +60,13 @@ def load(environ):
         else:
             problems.append(f'{name} is not set.')
     if not problems:
-        for name in (ADMIN_VAR, VIEW_VAR):
-            if name not in generated and len(values[name]) < MIN_PASSWORD_LENGTH:
-                problems.append(f'{name} must be at least {MIN_PASSWORD_LENGTH} characters.')
+        if VIEW_VAR not in generated and len(values[VIEW_VAR]) < MIN_PASSWORD_LENGTH:
+            problems.append(f'{VIEW_VAR} must be at least {MIN_PASSWORD_LENGTH} characters.')
         if SECRET_VAR not in generated and len(values[SECRET_VAR]) < MIN_SECRET_LENGTH:
             problems.append(f'{SECRET_VAR} must be at least {MIN_SECRET_LENGTH} characters.')
-        if values[ADMIN_VAR] == values[VIEW_VAR]:
-            problems.append(f'{VIEW_VAR} must be different from {ADMIN_VAR}.')
     if problems:
         raise ConfigError(
-            'SANFLIX cannot start safely:\n  - ' + '\n  - '.join(problems) +
+            'FLIXX cannot start safely:\n  - ' + '\n  - '.join(problems) +
             '\nRun "python make_secrets.py" to create sanflix.env, or set these environment variables.'
             '\nFor local development only, set SANFLIX_DEV=1.')
-    return Settings(values[ADMIN_VAR], values[VIEW_VAR], values[SECRET_VAR], development, generated)
+    return Settings(values[VIEW_VAR], values[SECRET_VAR], development, generated)

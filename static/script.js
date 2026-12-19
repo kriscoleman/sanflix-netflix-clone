@@ -17,21 +17,34 @@
     titles = [],
     favorites = [],
     progress = {},
-    history = [];
+    history = [],
+    tags = [],
+    channels = [];
   let filter = "all",
     query = "",
     sort = "default",
+    selectedLibrary = "",
+    selectedChannel = "",
+    selectedTags = [],
+    tagMatch = "any",
     featured = [],
     heroIndex = 0;
   let failed = false,
     modalItem = null,
     returnFocus = null,
     toastTimer;
+  const browseReturnKey = "sanflix_browse_return_v1";
+  let pendingBrowseRestore = null;
+  let galleryItems = [], galleryIndex = 0, galleryScale = 1, galleryX = 0, galleryY = 0, galleryTimer = null, galleryActualSize = false, galleryPointer = {x:innerWidth/2,y:innerHeight/2};
   const names = {
     all: "Your next great watch",
     movie: "Movies",
     series: "TV Shows",
     music: "Music",
+    video: "Videos",
+    photo: "Photos",
+    channels: "Channels",
+    hub: "Collections",
     favorites: "My List",
   };
   const icon = (name) =>
@@ -51,6 +64,7 @@
         ) || item
       : item;
   }
+  function isPhoto(item) { return item?.media_type === "image" || item?.category === "photo" || /\.(jpe?g|png|gif|webp|bmp|tiff?|heic)$/i.test(item?.filename || item?.file || ""); }
   function saved(item) {
     return episodes(listTitle(item)).some((ep) => favorites.includes(ep.id));
   }
@@ -70,11 +84,58 @@
     const p = progress[playable(item).id];
     return p?.percent > 2 && p?.percent < 95 ? "Resume" : "Play";
   }
+  function myListName() { try { return JSON.parse(localStorage.getItem("sanflix_tab_names_v1") || "{}").favorites || "My List"; } catch (_) { return "My List"; } }
   function play(item) {
-    window.location.href = `/player/${playable(item).id}`;
+    const returnTo = `${window.location.pathname}${window.location.search}${window.location.hash}`;
+    const browseState = {
+      url: returnTo,
+      filter,
+      query,
+      sort,
+      selectedLibrary,
+      selectedChannel,
+      selectedTags,
+      tagMatch,
+      scrollY: window.scrollY,
+      searchOpen: $("search-container").classList.contains("active"),
+      savedAt: Date.now(),
+    };
+    try { sessionStorage.setItem(browseReturnKey, JSON.stringify(browseState)); } catch (_) {}
+    window.location.href = `/player/${encodeURIComponent(playable(item).id)}?return_to=${encodeURIComponent(returnTo)}`;
+  }
+  function savedBrowseState() {
+    try {
+      const state = JSON.parse(sessionStorage.getItem(browseReturnKey) || "null");
+      if (!state || state.url !== `${window.location.pathname}${window.location.search}${window.location.hash}` || Date.now() - state.savedAt > 60 * 60 * 1000) return null;
+      return state;
+    } catch (_) { return null; }
+  }
+  function applyBrowseState(state) {
+    if (!state) return;
+    filter = names[state.filter] ? state.filter : "all";
+    query = String(state.query || "");
+    sort = ["default", "az", "za", "short"].includes(state.sort) ? state.sort : "default";
+    selectedLibrary = String(state.selectedLibrary || "");
+    selectedChannel = String(state.selectedChannel || "");
+    selectedTags = Array.isArray(state.selectedTags) ? state.selectedTags.map(String) : [];
+    tagMatch = state.tagMatch === "all" ? "all" : "any";
+    pendingBrowseRestore = state;
+  }
+  function restoreBrowsePosition() {
+    if (!pendingBrowseRestore) return;
+    const state = pendingBrowseRestore;
+    pendingBrowseRestore = null;
+    requestAnimationFrame(() => {
+      window.scrollTo?.({ top: Math.max(0, Number(state.scrollY) || 0), behavior: "instant" });
+      try { sessionStorage.removeItem(browseReturnKey); } catch (_) {}
+    });
   }
   function metadata(item) {
     const count = item.episodes?.length;
+    const fields = item.metadata || {};
+    const embedded = item.embedded_metadata || {};
+    const rawGenre = fields.genre || embedded.genre;
+    const genres = Array.isArray(rawGenre) ? rawGenre.join(", ") : rawGenre;
     return [
       item.category === "series"
         ? "TV Show"
@@ -82,10 +143,62 @@
           ? item.media_type === "audio"
             ? "Audio"
             : "Music video"
+          : item.category === "video"
+            ? "Video"
           : "Movie",
+      fields.year || embedded.year,
+      genres,
       count ? `${count} episode${count === 1 ? "" : "s"}` : durationLabel(item),
       qualityLabel(item),
     ].filter(Boolean);
+  }
+  function factsMarkup(facts) {
+    return facts
+      .filter(([, value]) => value !== undefined && value !== null && value !== "")
+      .map(([label, value]) => `<div><dt>${esc(label)}</dt><dd>${esc(String(value))}</dd></div>`)
+      .join("");
+  }
+  function titleFacts(item) {
+    const fields = item.metadata || {};
+    const embedded = item.embedded_metadata || {};
+    const first = (...values) => values.find((value) => value !== undefined && value !== null && value !== "");
+    const list = (value) => Array.isArray(value) ? value.filter(Boolean).join(", ") : value;
+    return [
+      ["Release year", first(fields.year, embedded.year)],
+      ["Original title", first(fields.original_title, item.original_title, embedded.original_title)],
+      ["Genre", list(first(fields.genre, embedded.genre))],
+      ["Director", fields.director],
+      ["Cast", list(fields.cast)],
+      ["Rating", fields.content_rating],
+      ["Language", first(fields.language, embedded.language)],
+      ["Library", item.library_name],
+    ];
+  }
+  function technicalFacts(item) {
+    const technical = item.technical || {};
+    const tracks = (items) => (items || []).map((track) => [
+      track.codec,
+      track.language,
+      track.channel_layout || (track.channels ? `${track.channels} channels` : ""),
+      track.title,
+      track.default ? "Default" : "",
+    ].filter(Boolean).join(" · ")).filter(Boolean).map((track, index) => `${index + 1}. ${track}`).join("\n");
+    const bitrate = Number(technical.bitrate);
+    const bitrateLabel = bitrate
+      ? bitrate >= 1000000 ? `${(bitrate / 1000000).toFixed(1)} Mbps` : `${Math.round(bitrate / 1000)} kbps`
+      : item.bitrate;
+    return [
+      ["File", item.filename || item.title],
+      ["File size", item.size],
+      ["Duration", durationLabel(item)],
+      ["Container", technical.container],
+      ["Resolution", technical.resolution || item.resolution],
+      ["Video codec", technical.video_codec || item.codec],
+      ["Frame rate", technical.frame_rate ? `${technical.frame_rate} fps` : ""],
+      ["Bitrate", bitrateLabel],
+      ["Audio tracks", tracks(technical.audio_tracks)],
+      ["Subtitle tracks", tracks(technical.subtitle_tracks)],
+    ];
   }
   function sorted(items) {
     const result = [...items];
@@ -125,9 +238,26 @@
       );
       (replacement || $("content")).focus();
     }
-    notify(remove ? "Removed from My List" : "Added to My List");
+    notify(`${remove ? "Removed from" : "Added to"} ${myListName()}`);
+  }
+  function openDestinationPicker(item, anchor) {
+    document.querySelector(".destination-picker")?.remove();
+    const ids = episodes(item).map(ep => ep.id);
+    favorites = [...new Set([...favorites, ...ids])]; writeStore("sanflix_favorites", favorites);
+    const cardButton = anchor.closest(".media-card")?.querySelector(".card-fav");
+    if (cardButton) { cardButton.classList.add("active"); cardButton.setAttribute("aria-pressed", "true"); }
+    const picker = document.createElement("div"); picker.className = "destination-picker";
+    picker.innerHTML = `<strong>Add to…</strong><input class="form-input" type="search" placeholder="Search lists and channels" aria-label="Search destinations"><div class="destination-options"></div><div class="destination-status" role="status"></div>`;
+    document.body.appendChild(picker);
+    const rect=anchor.getBoundingClientRect(); picker.style.left=`${Math.max(8,Math.min(rect.left,innerWidth-300))}px`; picker.style.top=`${Math.max(8,Math.min(rect.bottom+6,innerHeight-260))}px`;
+    const render = () => { const raw=picker.querySelector("input").value.trim(), q=raw.toLocaleLowerCase(); const options=[{id:"my-list",name:myListName(),selected:ids.some(id=>favorites.includes(id)),type:"local"},...channels.filter(channel=>channel.visible).map(channel=>({id:channel.id,name:channel.name,selected:ids.some(id=>(channel.items||[]).includes(id)),type:"channel"}))].filter(dest=>dest.name.toLocaleLowerCase().includes(q)); const create = raw && !channels.some(channel=>channel.name.toLocaleLowerCase()===q) ? `<button class="destination-create" type="button" data-create-channel="1">＋ Create channel “${esc(raw)}”</button>` : ""; picker.querySelector(".destination-options").innerHTML=options.map(dest=>`<label><input type="checkbox" data-destination="${esc(dest.id)}" ${dest.selected?"checked":""}>${esc(dest.name)}${dest.type==="local"?" <small>Personal list</small>":""}</label>`).join("")||'<span class="muted">No matching destinations.</span>'; picker.querySelector(".destination-options").insertAdjacentHTML("beforeend",create); };
+    render(); picker.querySelector("input").addEventListener("input",render);
+    picker.addEventListener("change",async event=>{const input=event.target.closest("[data-destination]");if(!input)return;const id=input.dataset.destination;if(id==="my-list"){if(input.checked)favorites=[...new Set([...favorites,...ids])];else favorites=favorites.filter(value=>!ids.includes(value));writeStore("sanflix_favorites",favorites);render();return;}const channel=channels.find(value=>value.id===id);if(!channel)return;const set=new Set(channel.items||[]);ids.forEach(value=>input.checked?set.add(value):set.delete(value));try{await requestJSON(`/api/admin/channels/${encodeURIComponent(id)}/items`,{method:"PUT",body:{item_ids:[...set]}});channel.items=[...set];}catch(error){input.checked=!input.checked;picker.querySelector(".destination-status").textContent=error.message;}});
+    picker.addEventListener("click",async event=>{if(!event.target.closest("[data-create-channel]"))return;const name=picker.querySelector("input").value.trim();if(!name)return;try{const channel=await requestJSON("/api/admin/channels",{method:"POST",body:{name,description:"",visible:true}});await requestJSON(`/api/admin/channels/${encodeURIComponent(channel.id)}/items`,{method:"PUT",body:{item_ids:ids}});channel.items=ids;channels.push(channel);picker.querySelector("input").value="";picker.querySelector(".destination-status").textContent=`Created ${channel.name}.`;render();}catch(error){picker.querySelector(".destination-status").textContent=error.message;}});
+    const outside=event=>{if(!picker.contains(event.target)&&!anchor.contains(event.target)){picker.remove();document.removeEventListener("pointerdown",outside);}}; setTimeout(()=>document.addEventListener("pointerdown",outside),0);
   }
   function cardArt(item) {
+    if (isPhoto(item)) return { src: item.file ? `stream/${item.file}` : null, fit: true };
     if (item.backdrop) return { src: item.backdrop, fit: false };
     if (item.poster) return { src: item.poster, fit: true };
     return { src: item.thumbnail, fit: false };
@@ -146,10 +276,9 @@
       ),
     );
     const art = cardArt(item);
-    card.innerHTML = `<div class="card-thumbnail${art.fit ? " poster-fit" : ""}"${art.fit ? ` style="--art:url('${pathURL("/", art.src)}')"` : ""}><button class="card-open" aria-label="More info about ${esc(title)}"><span class="placeholder-thumb">${item.media_type === "audio" ? "♫" : "S"}</span>${art.src ? `<img src="${pathURL("/", art.src)}" alt="" loading="lazy" decoding="async">` : ""}<span class="card-shade"></span><span class="card-image-title">${esc(title)}</span></button>${qualityLabel(item) ? `<span class="card-quality">${qualityLabel(item)}</span>` : ""}${continuing ? `<div class="card-progress" aria-label="${Math.round(pct)}% watched"><div style="width:${pct}%"></div></div>` : ""}</div><div class="card-info"><div class="card-copy"><button class="card-title" title="${esc(title)}">${esc(title)}</button><p class="card-meta">${esc(continuing ? `${item.episode ? `S${item.season || 1} · E${item.episode} · ` : ""}${remaining} min left` : metadata(item).slice(0, 2).join(" · "))}</p></div><div class="card-actions"><button class="card-play-btn" aria-label="${playLabel(item)} ${esc(title)}">${icon("play")}</button><button class="card-fav ${saved(item) ? "active" : ""}" aria-label="${saved(item) ? "Remove from" : "Add to"} My List: ${esc(title)}" aria-pressed="${saved(item)}">${icon(saved(item) ? "check" : "plus")}</button></div></div>`;
-    card
-      .querySelector(".card-open")
-      .addEventListener("click", () => openModal(item));
+    const tagMarkup = (item.tags || []).slice(0, 3).map((tag) => `<span class="card-tag" style="--tag-color:${esc(tag.color || "#8b7cff")}">${esc(tag.name)}</span>`).join("");
+    card.innerHTML = `<div class="card-thumbnail${art.fit ? " poster-fit" : ""}"${art.fit ? ` style="--art:url('${pathURL("/", art.src)}')"` : ""}><button class="card-open" aria-label="More info about ${esc(title)}"><span class="placeholder-thumb">${item.media_type === "audio" ? "♫" : "S"}</span>${art.src ? `<img src="${pathURL("/", art.src)}" alt="" loading="lazy" decoding="async">` : ""}<span class="card-shade"></span><span class="card-image-title">${esc(title)}</span></button>${qualityLabel(item) ? `<span class="card-quality">${qualityLabel(item)}</span>` : ""}${continuing ? `<div class="card-progress" aria-label="${Math.round(pct)}% watched"><div style="width:${pct}%"></div></div>` : ""}</div><div class="card-info"><div class="card-copy"><button class="card-title" title="${esc(title)}">${esc(title)}</button><p class="card-meta">${esc(continuing ? `${item.episode ? `S${item.season || 1} · E${item.episode} · ` : ""}${remaining} min left` : metadata(item).slice(0, 4).join(" · "))}</p>${tagMarkup ? `<div class="card-tags">${tagMarkup}</div>` : ""}</div><div class="card-actions"><button class="card-play-btn" aria-label="${playLabel(item)} ${esc(title)}">${icon("play")}</button><button class="card-fav ${saved(item) ? "active" : ""}" aria-label="${saved(item) ? "Remove from" : "Add to"} My List: ${esc(title)}" aria-pressed="${saved(item)}">${icon(saved(item) ? "check" : "plus")}</button></div></div>`;
+    card.querySelector(".card-open").addEventListener("click", () => isPhoto(item) ? openGallery(photoAlbum(item), item.id) : openModal(item));
     card
       .querySelector(".card-title")
       .addEventListener("click", () => openModal(item));
@@ -158,17 +287,34 @@
       .addEventListener("click", () => play(item));
     card
       .querySelector(".card-fav")
-      .addEventListener("click", () => toggleFavorite(item));
+      .addEventListener("click", (event) => openDestinationPicker(item,event.currentTarget));
+    if (isPhoto(item)) {
+      card.querySelector(".card-play-btn").classList.add("hidden");
+      card.querySelector(".card-fav").classList.add("hidden");
+      card.querySelector(".card-image-title").classList.add("hidden");
+      card.querySelector(".card-shade").classList.add("hidden");
+    }
     card.querySelector("img")?.addEventListener("error", (e) => {
       e.target.style.display = "none";
     });
     return card;
   }
+  function photoAlbum(item) {
+    const folder = String(item.relative_path || item.filename || "").split("/").slice(0, -1).join("/");
+    return media.filter(photo => isPhoto(photo) && photo.library_id === item.library_id && String(photo.relative_path || photo.filename || "").split("/").slice(0, -1).join("/") === folder).sort((a,b) => String(a.filename).localeCompare(String(b.filename)));
+  }
+  function resetPhotoTransform() { galleryScale = 1; galleryX = 0; galleryY = 0; galleryActualSize = false; }
+  function zoomPhotoTo(scale, x=galleryPointer.x, y=galleryPointer.y) { const next=Math.max(1,Math.min(8,scale)); if(next===galleryScale)return; const cx=innerWidth/2, cy=innerHeight/2, imageX=(x-cx-galleryX)/galleryScale, imageY=(y-cy-galleryY)/galleryScale; galleryX=x-cx-imageX*next; galleryY=y-cy-imageY*next; galleryScale=next; galleryActualSize=true; renderGallery(); }
+  function closeGallery() { $("photo-gallery").classList.add("hidden"); clearInterval(galleryTimer); galleryTimer = null; $("gallery-autoplay").textContent = "Play slideshow"; }
+  function openGallery(items, id) { galleryItems = items; galleryIndex = Math.max(0, items.findIndex(item => item.id === id)); resetPhotoTransform(); $("photo-gallery").classList.remove("hidden"); $("photo-gallery").focus(); renderGallery(); }
+  function renderGallery() { const item = galleryItems[galleryIndex]; if (!item) return; const image = $("gallery-image"); image.src = Sanflix.streamURL(item.file); image.style.transform = `translate(${galleryX}px, ${galleryY}px) scale(${galleryScale})`; image.classList.toggle("zoomed", galleryScale > 1); image.classList.toggle("actual-size", galleryActualSize); $("gallery-caption").textContent = item.title || item.filename; $("gallery-count").textContent = `${galleryIndex + 1} / ${galleryItems.length}`; }
+  function moveGallery(delta) { if (!galleryItems.length) return; galleryIndex = (galleryIndex + delta + galleryItems.length) % galleryItems.length; resetPhotoTransform(); renderGallery(); }
   function row(name, items, visible, continuing = false) {
     const section = $(`${name}-section`),
       grid = $(name === "continue-watching" ? name : `${name}-grid`);
     section.style.display = "";
     section.classList.toggle("hidden", !visible || !items.length);
+    if (name === "favorites") section.querySelector(".row-title").textContent = names.favorites;
     grid.innerHTML = "";
     grid.classList.toggle("expanded-grid", filter !== "all");
     if (!visible) return;
@@ -193,8 +339,80 @@
       : "Explore your library";
     $("empty-action").onclick = failed ? load : () => navigate("all");
   }
+  function facetActive() {
+    return Boolean(selectedLibrary || selectedChannel || selectedTags.length);
+  }
+  function searchableText(item) {
+    const metadata = item.metadata || {};
+    const custom = metadata.custom && typeof metadata.custom === "object"
+      ? JSON.stringify(metadata.custom)
+      : metadata.custom || "";
+    const genre = Array.isArray(metadata.genre) ? metadata.genre.join(" ") : metadata.genre;
+    return [
+      displayTitle(item), item.filename, item.file, item.description,
+      item.show, item.original_title, item.embedded_metadata?.description,
+      metadata.description, metadata.original_title, genre,
+      item.tags?.map((tag) => tag.name).join(" "), custom,
+    ].filter(Boolean).join(" ").toLocaleLowerCase();
+  }
+  function episodeMatchesFilters(item) {
+    if (selectedLibrary && item.library_id !== selectedLibrary) return false;
+    if (selectedChannel && !(item.channels || []).some((channel) => channel.id === selectedChannel)) return false;
+    if (selectedTags.length) {
+      const itemTags = new Set((item.tags || []).map((tag) => tag.id));
+      const matching = selectedTags.filter((tagId) => itemTags.has(tagId)).length;
+      if (tagMatch === "all" ? matching !== selectedTags.length : matching === 0) return false;
+    }
+    if (query && !searchableText(item).includes(query.toLocaleLowerCase())) return false;
+    return true;
+  }
+  function matchesDiscovery(item) {
+    return episodes(item).some(episodeMatchesFilters);
+  }
+  function renderActiveTagFilters() {
+    const container = $("active-tag-filters");
+    if (!container) return;
+    container.replaceChildren();
+    selectedTags.forEach((tagId) => {
+      const tag = tags.find((candidate) => candidate.id === tagId);
+      if (!tag) return;
+      const chip = document.createElement("button");
+      chip.type = "button";
+      chip.className = "active-filter-chip";
+      chip.style.setProperty("--tag-color", tag.color || "#8b7cff");
+      chip.setAttribute("aria-label", `Remove ${tag.name} tag filter`);
+      chip.textContent = `${tag.name} ×`;
+      chip.addEventListener("click", () => {
+        selectedTags = selectedTags.filter((id) => id !== tagId);
+        renderActiveTagFilters();
+        render();
+      });
+      container.appendChild(chip);
+    });
+  }
+  function populateDiscoveryFilters() {
+    const librarySelect = $("library-filter");
+    const channelSelect = $("channel-filter");
+    const tagOptions = $("tag-filter-options");
+    if (!librarySelect || !channelSelect || !tagOptions) return;
+    const libraries = new Map();
+    media.forEach((item) => libraries.set(item.library_id || "managed", item.library_name || "Managed media"));
+    librarySelect.innerHTML = '<option value="">All libraries</option>' +
+      [...libraries].map(([id, name]) => `<option value="${esc(id)}">${esc(name)}</option>`).join("");
+    channelSelect.innerHTML = '<option value="">All channels</option>' +
+      channels.filter((channel) => channel.visible).map((channel) => `<option value="${esc(channel.id)}">${esc(channel.name)}</option>`).join("");
+    const shortcuts = $("channel-shortcuts");
+    const visibleChannels = channels.filter((channel) => channel.visible);
+    shortcuts.classList.toggle("hidden", !visibleChannels.length);
+    shortcuts.innerHTML = visibleChannels.map((channel) => `<button type="button" class="channel-shortcut${selectedChannel === channel.id ? " active" : ""}" data-channel-shortcut="${esc(channel.id)}">${esc(channel.name)}</button>`).join("");
+    tagOptions.innerHTML = tags.map((tag) => `<option value="${esc(tag.name)}"></option>`).join("");
+    librarySelect.value = selectedLibrary;
+    channelSelect.value = selectedChannel;
+    $("tag-match").value = tagMatch;
+    renderActiveTagFilters();
+  }
   function render() {
-    const searching = query.length > 0,
+    const searching = query.length > 0 || facetActive(),
       home = filter === "all" && !searching;
     document.body.classList.toggle(
       "browse-mode",
@@ -206,7 +424,7 @@
       home || failed || !titles.length,
     );
     $("browse-title").textContent = searching
-      ? `Results for “${query}”`
+      ? (query ? `Results for “${query}”` : "Filtered library")
       : names[filter];
     $("browse-eyebrow").textContent = searching
       ? "FIND SOMETHING GREAT"
@@ -231,12 +449,36 @@
       ["movies", "movie"],
       ["series", "series"],
       ["music", "music"],
+      ["videos", "video"],
+      ["collections", "hub"],
     ])
       row(
         name,
         titles.filter((m) => m.category === category),
         !searching && (home || filter === category),
       );
+    const photos = media.filter(isPhoto);
+    const photoHost = $("photos-albums"); photoHost.innerHTML = "";
+    if (photos.length) {
+      const libraries = [...new Map(photos.map(photo => [photo.library_id, photo.library_name || "Photos"])).entries()];
+      photoHost.innerHTML = `<div class="photo-management"><label>Library <select id="photo-library-select">${libraries.map(([id,name]) => `<option value="${esc(id)}">${esc(name)}</option>`).join("")}</select></label><input id="photo-folder-name" class="form-input" placeholder="New folder name"><button id="photo-create-folder" class="btn-info" type="button">Create folder</button><input id="photo-destination" class="form-input" placeholder="Destination folder (for selected photos)"><button id="photo-move-selected" class="btn-info" type="button">Move selected</button><span id="photo-manage-status" role="status"></span></div>`;
+      $("photo-create-folder").onclick = async () => { const libraryId=$("photo-library-select").value, name=$("photo-folder-name").value.trim(); if(!name)return; try { await requestJSON(`/api/admin/libraries/${encodeURIComponent(libraryId)}/create-directory`,{method:"POST",body:{name}}); $("photo-manage-status").textContent=`Created ${name}. Rescan the library to see the empty folder.`; $("photo-folder-name").value=""; } catch(error){$("photo-manage-status").textContent=error.message;} };
+      $("photo-move-selected").onclick = async () => { const selected=[...document.querySelectorAll(".photo-select:checked")].map(input=>media.find(photo=>photo.id===input.value)).filter(Boolean); if(!selected.length){$("photo-manage-status").textContent="Select photos to move.";return;} const libraryId=$("photo-library-select").value; if(selected.some(photo=>photo.library_id!==libraryId)){ $("photo-manage-status").textContent="Selected photos must belong to the chosen library.";return;} const directory=$("photo-destination").value.trim(); try { for(const photo of selected) await requestJSON(`/api/admin/media/${encodeURIComponent(photo.id)}/move`,{method:"POST",body:{directory}}); $("photo-manage-status").textContent=`Moved ${selected.length} photo${selected.length===1?"":"s"}.`; await load(); } catch(error){$("photo-manage-status").textContent=error.message;} };
+    }
+    const albums = new Map();
+    photos.forEach(item => { const key = `${item.library_name || "Photos"}/${String(item.relative_path || item.filename).split("/").slice(0,-1).join("/")}`; if (!albums.has(key)) albums.set(key, []); albums.get(key).push(item); });
+    [...albums].forEach(([name, items]) => { const group = document.createElement("section"); group.className = "photo-album"; group.innerHTML = `<header><h3>${esc(name.split("/").filter(Boolean).pop() || "Library root")}</h3><button type="button" class="btn-info">Open folder & subfolders (${items.length})</button></header><div class="photo-grid"></div>`; group.querySelector("button").onclick = () => { const first = items[0], folder = String(first.relative_path || first.filename).split("/").slice(0,-1).join("/"); const recursive = photos.filter(photo => photo.library_id === first.library_id && (folder ? String(photo.relative_path || photo.filename).startsWith(folder + "/") : true)).sort((a,b) => String(a.relative_path || a.filename).localeCompare(String(b.relative_path || b.filename))); openGallery(recursive, first.id); }; const grid = group.querySelector(".photo-grid"); items.forEach(item => { const card=createCard(item); const check=document.createElement("input"); check.type="checkbox"; check.className="photo-select"; check.value=item.id; check.setAttribute("aria-label",`Select ${item.filename} to move`); card.querySelector(".card-thumbnail").appendChild(check); grid.appendChild(card); }); photoHost.appendChild(group); });
+    $("photos-section").classList.toggle("hidden", !photos.length || (filter !== "all" && filter !== "photo"));
+    const channelHost = $("channels-page"); channelHost.innerHTML = "";
+    channels.filter(channel => channel.visible).forEach(channel => {
+      const items = (channel.items || []).map(id => media.find(item => item.id === id)).filter(Boolean);
+      if (!items.length) return;
+      const section = document.createElement("section"); section.className = "channel-preview";
+      section.innerHTML = `<header><h3>${esc(channel.name)}</h3><p>${esc(channel.description || "")}</p></header><div class="channel-preview-row"></div>`;
+      items.forEach(item => section.querySelector(".channel-preview-row").appendChild(createCard(item)));
+      channelHost.appendChild(section);
+    });
+    $("channels-section").classList.toggle("hidden", !channels.length || (filter !== "all" && filter !== "channels"));
     row(
       "history",
       history
@@ -250,17 +492,9 @@
         ? list
         : filter === "all"
           ? titles
-          : titles.filter((m) => m.category === filter);
+          : filter === "photo" ? media.filter(isPhoto) : filter === "channels" ? channels.flatMap(channel => (channel.items || []).map(id => media.find(item => item.id === id)).filter(Boolean)) : titles.filter((m) => m.category === filter);
     if (searching) {
-      visible = titles.filter((item) =>
-        episodes(item).some((ep) =>
-          [displayTitle(item), ep.title, ep.show, ep.filename].some((value) =>
-            String(value || "")
-              .toLowerCase()
-              .includes(query.toLowerCase()),
-          ),
-        ),
-      );
+      visible = visible.filter(matchesDiscovery);
       $("search-grid").innerHTML = "";
       sorted(visible).forEach((item) =>
         $("search-grid").appendChild(createCard(item)),
@@ -288,7 +522,7 @@
             ? "Make room for your favorites"
             : "More good things to come",
         searching
-          ? "Try a different title, show name or filename."
+          ? "Try another title, filename, description, genre, tag or channel."
           : filter === "favorites"
             ? "Tap + on any title to save it here for later."
             : "There are no titles in this category yet.",
@@ -311,11 +545,11 @@
     window.scrollTo?.({ top: 0, behavior: "instant" });
     window.history?.replaceState?.(null, "", "#" + filter);
   }
-  function setSearch(open) {
+  function setSearch(open, focus = true) {
     $("search-container").classList.toggle("active", open);
     $("search-toggle").setAttribute("aria-expanded", String(open));
     $("search-input").tabIndex = open ? 0 : -1;
-    if (open) $("search-input").focus();
+    if (open && focus) $("search-input").focus();
   }
   function renderHero() {
     const item = featured[heroIndex];
@@ -351,11 +585,11 @@
   }
   function updateModalFavorite() {
     $("modal-fav").innerHTML =
-      icon(saved(modalItem) ? "check" : "plus") + "My List";
+      icon(saved(modalItem) ? "check" : "plus") + myListName();
     $("modal-fav").setAttribute("aria-pressed", String(saved(modalItem)));
     $("modal-fav").setAttribute(
       "aria-label",
-      saved(modalItem) ? "Remove from My List" : "Add to My List",
+      `${saved(modalItem) ? "Remove from" : "Add to"} ${myListName()}`,
     );
   }
   function openModal(item) {
@@ -364,7 +598,7 @@
     $("detail-modal").classList.remove("hidden");
     $("detail-modal").scrollTop = 0;
     document.body.classList.add("modal-open");
-    document.querySelector(".file-details").open = false;
+    document.getElementById("modal-technical-details").open = true;
     $("modal-title").textContent = displayTitle(item);
     $("modal-category").textContent =
       item.category === "series"
@@ -379,18 +613,27 @@
     if (item.poster) poster.src = pathURL("/", item.poster);
     $("modal-meta").textContent = metadata(item).join(" · ");
     $("modal-description").textContent =
-      item.description ||
+      item.description || item.metadata?.description || item.embedded_metadata?.description ||
       (item.episodes
         ? `${item.episodes.length} episodes in your library. Choose a season below, or continue where you left off.`
         : "Ready when you are. Play now or save this title to My List.");
-    $("modal-file").textContent = [
-      item.filename || item.title,
-      item.resolution,
-      item.codec,
-      item.size,
-    ]
-      .filter((v) => v && v !== "Unknown")
-      .join(" · ");
+    $("modal-facts").innerHTML = factsMarkup(titleFacts(item));
+    const displayTags = (item.tags || []).map((tag) => `<span class="modal-tag-chip">${esc(tag.name)}</span>`).join("");
+    const itemChannels = (item.channels || []).map((channel) => `<span class="modal-tag-chip channel">${esc(channel.name)}</span>`).join("");
+    $("modal-tags").innerHTML = displayTags + itemChannels;
+    $("modal-tags").classList.toggle("hidden", !displayTags && !itemChannels);
+    const renderTagChips = () => { $("browse-tag-assigned").innerHTML = (item.tags || []).map(tag => `<span class="label-chip">${esc(tag.name)}<button type="button" data-label-remove="${esc(tag.id)}" aria-label="Remove ${esc(tag.name)}">×</button></span>`).join("") || '<span class="muted">No labels</span>'; };
+    const refreshTagSuggestions = () => { const value = $("browse-tag-input").value.trim().toLocaleLowerCase(); const matches = tags.filter(tag => tag.name.toLocaleLowerCase().includes(value) && !(item.tags || []).some(assigned => assigned.id === tag.id)).slice(0, 8); const exact = tags.some(tag => tag.name.toLocaleLowerCase() === value); const actions = matches.map(tag => `<button type="button" data-label-add="${esc(tag.id)}">${esc(tag.name)} <small>${esc(tag.category)}</small></button>`); if (value && !exact) actions.push(`<button type="button" data-label-create="1">Create “${esc($("browse-tag-input").value.trim())}”</button>`); $("browse-tag-suggestions").innerHTML = actions.join(""); $("browse-tag-suggestions").classList.toggle("hidden", !actions.length); };
+    const addLabel = async (tagId, newName) => { $("browse-tag-suggestions").classList.add("hidden"); try { let tag = tags.find(candidate => candidate.id === tagId); if (!tag && newName) { tag = await requestJSON("/api/admin/tags", {method:"POST",headers:Sanflix.csrfHeaders(),body:{name:newName,category:"Custom",color:"#8b7cff",description:""}}); tags.push(tag); } if (!tag) return; await requestJSON("/api/admin/tags/assign", {method:"POST",headers:Sanflix.csrfHeaders(),body:{item_id:item.id,tag_ids:[tag.id],mode:"add"}}); item.tags = [...(item.tags || []), tag]; $("browse-tag-input").value = ""; $("browse-tag-entry").classList.add("hidden"); renderTagChips(); $("modal-tags").innerHTML = (item.tags || []).map(entry => `<span class="modal-tag-chip">${esc(entry.name)}</span>`).join(""); } catch(error) { $("browse-manage-status").textContent = error.message; } };
+    $("browse-tag-reveal").onclick = () => { $("browse-tag-entry").classList.remove("hidden"); $("browse-tag-input").focus(); };
+    renderTagChips(); $("browse-tag-input").oninput = refreshTagSuggestions; $("browse-tag-input").onkeydown = event => { if (event.key === "Enter") { event.preventDefault(); const first = $("browse-tag-suggestions").querySelector("[data-label-add]"); if (first) addLabel(first.dataset.labelAdd); else if ($( "browse-tag-input").value.trim()) addLabel(null, $("browse-tag-input").value.trim()); } else if (event.key === "Escape") $("browse-tag-suggestions").classList.add("hidden"); };
+    $("browse-tag-add").onclick = () => { const value = $("browse-tag-input").value.trim(); if (value) { const exact = tags.find(tag => tag.name.toLocaleLowerCase() === value.toLocaleLowerCase()); addLabel(exact?.id, exact ? null : value); } };
+    $("browse-tag-suggestions").onclick = event => { const add = event.target.closest("[data-label-add]"); if (add) addLabel(add.dataset.labelAdd); else if (event.target.closest("[data-label-create]")) addLabel(null, $("browse-tag-input").value.trim()); };
+    $("browse-tag-assigned").onclick = async event => { const button = event.target.closest("[data-label-remove]"); if (!button) return; const id = button.dataset.labelRemove; try { await requestJSON("/api/admin/tags/assign", {method:"POST",headers:Sanflix.csrfHeaders(),body:{item_id:item.id,tag_ids:[id],mode:"remove"}}); item.tags = (item.tags || []).filter(tag => tag.id !== id); renderTagChips(); $("modal-tags").innerHTML = (item.tags || []).map(entry => `<span class="modal-tag-chip">${esc(entry.name)}</span>`).join(""); } catch(error) { $("browse-manage-status").textContent = error.message; } };
+    const titleField = $("modal-title"); titleField.contentEditable = "true"; titleField.title = "Edit filename, then press Enter";
+    titleField.onkeydown = event => { if (event.key === "Enter") { event.preventDefault(); titleField.blur(); } };
+    titleField.onblur = async () => { const typed = titleField.textContent.trim(); if (!typed || typed === displayTitle(item)) return; const ext = (item.filename || "").match(/\.[^.]+$/)?.[0] || ""; const filename = typed.endsWith(ext) ? typed : typed + ext; try { await requestJSON(`/api/admin/media/${encodeURIComponent(item.id)}/rename`, {method:"POST",headers:Sanflix.csrfHeaders(),body:{filename}}); item.filename = filename; item.title = typed.replace(/\.[^.]+$/, ""); item.display_title = item.title; await load(); titleField.textContent = item.title; $("browse-manage-status").textContent = "Filename updated."; } catch(error) { titleField.textContent = displayTitle(item); $("browse-manage-status").textContent = error.message; } };
+    $("modal-technical").innerHTML = factsMarkup(technicalFacts(item));
     $("modal-play").innerHTML = icon("play") + playLabel(item);
     $("modal-play").onclick = () => play(item);
     $("modal-fav").onclick = () => toggleFavorite(item);
@@ -472,8 +715,15 @@
     try {
       const data = await requestJSON("/api/media");
       if (!Array.isArray(data)) throw new Error("Invalid library");
-      media = data;
-      titles = groupTitles(media);
+      media = data.map(item => isPhoto(item) ? {...item, media_type:"image", category:"photo"} : item);
+      [tags, channels] = await Promise.all([
+        requestJSON("/api/tags").catch(() => []),
+        requestJSON("/api/channels").catch(() => []),
+      ]);
+      if (!Array.isArray(tags)) tags = [];
+      if (!Array.isArray(channels)) channels = [];
+      populateDiscoveryFilters();
+      titles = groupTitles(media.filter(item => !isPhoto(item)));
       readState();
       featured = [...titles]
         .sort(
@@ -510,10 +760,49 @@
     } catch (_) {}
   }
   document.addEventListener("DOMContentLoaded", () => {
+    const tabPrefsKey = "sanflix_visible_tabs_v2";
+    const tabLinks = [...new Map([...document.querySelectorAll(".nav-link[data-filter],.nav-link[data-tab-key]")].map(link => [link.dataset.filter || link.dataset.tabKey, link])).values()];
+    let tabPrefs = {}; try { tabPrefs = JSON.parse(localStorage.getItem(tabPrefsKey) || "{}"); } catch (_) {}
+    const tabNamesKey = "sanflix_tab_names_v1";
+    let tabNames = {}; try { tabNames = JSON.parse(localStorage.getItem(tabNamesKey) || "{}"); } catch (_) {}
+    const options = $("tab-settings-options");
+    const setTabLabel = (node, value) => { const label = node.querySelector("span"); if (label) label.textContent = value; else node.textContent = value; };
+    tabLinks.forEach(link => {
+      const key = link.dataset.filter || link.dataset.tabKey, isRoute = Boolean(link.dataset.filter), defaultName = link.textContent.trim(), links = isRoute ? [...document.querySelectorAll(`.nav-link[data-filter="${key}"]`)] : [...document.querySelectorAll(`.nav-link[data-tab-key="${key}"]`)];
+      if (tabNames[key]) links.forEach(node => setTabLabel(node, tabNames[key]));
+      const row = document.createElement("div"); row.className = "tab-setting-option";
+      row.innerHTML = `<label><input type="checkbox" ${tabPrefs[key] === false ? "" : "checked"}> Show</label><input class="form-input tab-name-input" aria-label="${esc(defaultName)} tab name" maxlength="24" value="${esc(tabNames[key] || defaultName)}">`;
+      const checkbox = row.querySelector("input[type=checkbox]");
+      checkbox.onchange = () => { tabPrefs[key] = checkbox.checked; localStorage.setItem(tabPrefsKey, JSON.stringify(tabPrefs)); links.forEach(node => node.classList.toggle("hidden", !checkbox.checked)); };
+      const nameInput = row.querySelector(".tab-name-input");
+      nameInput.oninput = () => { const name = nameInput.value.trim() || defaultName; tabNames[key] = name; if (isRoute) names[key] = name; localStorage.setItem(tabNamesKey, JSON.stringify(tabNames)); links.forEach(node => setTabLabel(node, name)); if (key === "favorites") updateModalFavorite(); };
+      options.appendChild(row); links.forEach(node => node.classList.toggle("hidden", tabPrefs[key] === false));
+    });
+    $("tab-settings-button").onclick = () => $("tab-settings-modal").classList.remove("hidden"); $("tab-settings-close").onclick = () => $("tab-settings-modal").classList.add("hidden");
+    $("tab-settings-modal").addEventListener("click", event => { if (event.target === $("tab-settings-modal")) $("tab-settings-modal").classList.add("hidden"); });
+    $("gallery-prev").onclick = () => moveGallery(-1); $("gallery-next").onclick = () => moveGallery(1); $("gallery-close").onclick = closeGallery;
+    $("gallery-fit").onclick = () => { resetPhotoTransform(); renderGallery(); };
+    $("gallery-actual").onclick = () => { galleryScale=1; galleryX=0; galleryY=0; galleryActualSize=true; renderGallery(); };
+    $("gallery-zoom-in").onclick = () => zoomPhotoTo(galleryScale*1.25);
+    $("gallery-zoom-out").onclick = () => zoomPhotoTo(galleryScale/1.25);
+    $("gallery-autoplay").onclick = () => { if (galleryTimer) { clearInterval(galleryTimer); galleryTimer = null; $("gallery-autoplay").textContent = "Play slideshow"; } else { $("gallery-autoplay").textContent = "Pause slideshow"; galleryTimer = setInterval(() => moveGallery(1), 3500); } };
+    $("gallery-fullscreen").onclick = async () => { try { if (!document.fullscreenElement) await $("photo-gallery").requestFullscreen(); else await document.exitFullscreen(); } catch (_) {} };
+    $("photo-gallery").addEventListener("pointermove", event => { galleryPointer={x:event.clientX,y:event.clientY}; });
+    $("photo-gallery").addEventListener("wheel", event => { if (event.deltaY) { event.preventDefault(); zoomPhotoTo(galleryScale*(event.deltaY<0?1.15:1/1.15),event.clientX,event.clientY); } }, {passive:false});
+    const pointers = new Map(); let dragPoint = null, pinchDistance = 0;
+    const photoImage = $("gallery-image");
+    photoImage.addEventListener("pointerdown", event => { photoImage.setPointerCapture(event.pointerId); pointers.set(event.pointerId, {x:event.clientX,y:event.clientY}); if (pointers.size === 1) dragPoint = {x:event.clientX,y:event.clientY,baseX:galleryX,baseY:galleryY}; else if (pointers.size === 2) { const pts=[...pointers.values()]; pinchDistance=Math.hypot(pts[0].x-pts[1].x,pts[0].y-pts[1].y); } });
+    photoImage.addEventListener("pointermove", event => { if (!pointers.has(event.pointerId)) return; pointers.set(event.pointerId,{x:event.clientX,y:event.clientY}); if (pointers.size === 2) { const pts=[...pointers.values()], distance=Math.hypot(pts[0].x-pts[1].x,pts[0].y-pts[1].y); if (pinchDistance) galleryScale=Math.max(1,Math.min(5,galleryScale*distance/pinchDistance)); pinchDistance=distance; renderGallery(); } else if (galleryScale>1 && dragPoint) { galleryX=dragPoint.baseX+event.clientX-dragPoint.x; galleryY=dragPoint.baseY+event.clientY-dragPoint.y; renderGallery(); } });
+    const releasePointer = event => { pointers.delete(event.pointerId); if (!pointers.size) dragPoint=null; pinchDistance=0; }; photoImage.addEventListener("pointerup",releasePointer); photoImage.addEventListener("pointercancel",releasePointer);
+    document.addEventListener("keydown", event => { if ($("photo-gallery").classList.contains("hidden")) return; if (event.key === "Escape") closeGallery(); else if (["ArrowRight", " "].includes(event.key)) { event.preventDefault(); moveGallery(1); } else if (event.key === "ArrowLeft") moveGallery(-1); else if (event.key === "+" || event.key === "=") zoomPhotoTo(galleryScale*1.25); else if (event.key === "-") zoomPhotoTo(galleryScale/1.25); });
     showNetworkLink();
     filter = String(window.location.hash || "").slice(1);
     if (!names[filter]) filter = "all";
-    setSearch(false);
+    const restoredBrowseState = savedBrowseState();
+    if (restoredBrowseState) applyBrowseState(restoredBrowseState);
+    $("search-input").value = query;
+    $("sort-select").value = sort;
+    setSearch(Boolean(query || restoredBrowseState?.searchOpen), false);
     document.querySelectorAll(".nav-link[data-filter]").forEach((link) =>
       link.addEventListener("click", (e) => {
         e.preventDefault();
@@ -523,6 +812,18 @@
     window.addEventListener("hashchange", () =>
       navigate(window.location.hash.slice(1)),
     );
+    window.addEventListener("pageshow", (event) => {
+      if (!event.persisted) return;
+      const state = savedBrowseState();
+      if (!state) return;
+      applyBrowseState(state);
+      $("search-input").value = query;
+      $("sort-select").value = sort;
+      setSearch(Boolean(query || state.searchOpen), false);
+      populateDiscoveryFilters();
+      render();
+      restoreBrowsePosition();
+    });
     window.addEventListener(
       "scroll",
       () => $("navbar").classList.toggle("scrolled", window.scrollY > 24),
@@ -562,6 +863,58 @@
     });
     $("sort-select").addEventListener("change", () => {
       sort = $("sort-select").value;
+      render();
+    });
+    $("library-filter").addEventListener("change", () => {
+      selectedLibrary = $("library-filter").value;
+      render();
+    });
+    $("channel-filter").addEventListener("change", () => {
+      selectedChannel = $("channel-filter").value;
+      populateDiscoveryFilters();
+      render();
+    });
+    $("channel-shortcuts").addEventListener("click", (event) => {
+      const button = event.target.closest("[data-channel-shortcut]");
+      if (!button) return;
+      selectedChannel = selectedChannel === button.dataset.channelShortcut ? "" : button.dataset.channelShortcut;
+      $("channel-filter").value = selectedChannel;
+      populateDiscoveryFilters();
+      render();
+    });
+    $("tag-match").addEventListener("change", () => {
+      tagMatch = $("tag-match").value;
+      render();
+    });
+    const addTagFilter = () => {
+      const value = $("tag-filter-input").value.trim().toLocaleLowerCase();
+      const tag = tags.find((candidate) => candidate.name.toLocaleLowerCase() === value);
+      if (!tag) {
+        $("tag-filter-input").setCustomValidity("Choose an existing tag from the suggestions.");
+        $("tag-filter-input").reportValidity();
+        return;
+      }
+      $("tag-filter-input").setCustomValidity("");
+      $("tag-filter-input").value = "";
+      if (!selectedTags.includes(tag.id)) selectedTags.push(tag.id);
+      renderActiveTagFilters();
+      render();
+    };
+    $("tag-filter-add").addEventListener("click", addTagFilter);
+    $("tag-filter-input").addEventListener("keydown", (event) => {
+      if (event.key === "Enter") {
+        event.preventDefault();
+        addTagFilter();
+      }
+    });
+    $("clear-discovery-filters").addEventListener("click", () => {
+      selectedLibrary = "";
+      selectedChannel = "";
+      selectedTags = [];
+      tagMatch = "any";
+      populateDiscoveryFilters();
+      $("tag-filter-input").value = "";
+      renderActiveTagFilters();
       render();
     });
     $("hero-prev").addEventListener("click", () => {
@@ -604,6 +957,6 @@
       if (modalItem) updateModalFavorite();
     });
     setupSliders();
-    return load();
+    return load().then(restoreBrowsePosition);
   });
 })();

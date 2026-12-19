@@ -1,4 +1,4 @@
-# SANFLIX browsing and playback design
+# FLIXX browsing and playback design
 
 The current visual layer is documented in [Glass design](GLASS-DESIGN.md).
 The original browsing/streaming architecture below remains in use. `glass.css` supplies

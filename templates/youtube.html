@@ -8,7 +8,7 @@
       content="width=device-width, initial-scale=1, viewport-fit=cover"
     />
     <meta name="theme-color" content="#0c0e14" />
-    <title>YouTube — SANFLIX</title>
+    <title>YouTube — FLIXX</title>
     <link rel="icon" href="/static/favicon.svg" type="image/svg+xml" />
     <link rel="stylesheet" href="/static/style.css" />
     {% include '_appearance_head.html' %}
@@ -17,8 +17,8 @@
   <body class="glass-ui browse-mode">
     <a class="skip-link" href="#content">Skip to YouTube</a>
     <header class="navbar" id="navbar">
-      <a href="/" class="logo" aria-label="SANFLIX home"
-        >SAN<span>FLIX</span></a
+      <a href="/" class="logo" aria-label="FLIXX home"
+        >FLI<span>XX</span></a
       >
       <nav class="nav-links" aria-label="Main navigation">
         <a href="/" class="nav-link">Home</a
@@ -56,7 +56,7 @@
       </div>
       <aside class="yt-data-note">
         <strong>Your data, your choice.</strong>
-        <p>The TV player streams public videos through your SANFLIX computer, without
+        <p>The TV player streams public videos through your FLIXX computer, without
           loading YouTube's advertising player. Internet is still needed. Saved lessons are links, not downloads.
           For tutorials that work without internet, use your <a href="/">shared local library</a>.</p>
         <label><input type="checkbox" id="yt-previews" /> Load thumbnail previews (uses extra data)</label>
@@ -131,7 +131,7 @@
         </p>
         <div class="yt-grid" id="yt-saved"></div>
       </section>
-      <p class="site-credit">Made by {% include '_credit.html' %}</p>
+      <p class="site-credit">{% include '_credit.html' %}</p>
     </main>
     <nav class="mobile-nav" aria-label="Mobile navigation">
       <a class="nav-link" href="/"
