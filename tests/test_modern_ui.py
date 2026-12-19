@@ -106,3 +106,13 @@ class ModernUiTests(unittest.TestCase):
                 self.assertEqual(response.mimetype, "video/mp4")
                 self.assertEqual(response.data, b"mp4")
             encode.assert_called_once_with("/library/movies/Clip.mp4", 90)
+
+    def test_preview_seeks_to_the_first_quarter_even_for_short_clips(self):
+        for duration, offset in ((7200, 1800), (12, 3), (4, 1), (None, 0)):
+            with (
+                self.subTest(duration=duration),
+                patch.object(app.media_preview, "fingerprint", return_value={"size": 20, "mtime_ns": 10}),
+                patch.object(app.media_preview, "_encode", return_value=b"mp4-preview") as encode,
+            ):
+                self.assertEqual(app.media_preview.video_preview("Clip.mp4", duration), b"mp4-preview")
+                encode.assert_called_once_with("Clip.mp4", (20, 10), offset)

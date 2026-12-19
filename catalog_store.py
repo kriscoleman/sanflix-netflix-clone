@@ -322,11 +322,11 @@ def scan_history(path, library_id, limit=20):
 def external_items(path):
     initialize(path)
     with _connect(path) as connection:
-        rows = connection.execute("""SELECT i.item_json FROM catalog_items i
+        rows = connection.execute("""SELECT i.item_json,i.first_seen FROM catalog_items i
             JOIN libraries l ON l.id=i.library_id
             WHERE i.present=1 AND l.enabled=1 AND l.managed=0
             ORDER BY l.name COLLATE NOCASE,i.relative_path COLLATE NOCASE""").fetchall()
-        return [json.loads(row[0]) for row in rows]
+        return [dict(json.loads(row["item_json"]), added_at=row["first_seen"]) for row in rows]
 
 
 def apply_overlays(path, items):

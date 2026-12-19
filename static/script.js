@@ -18,6 +18,8 @@
   const titleActions = window.SanflixTitleActions;
   let browseQueue = [], previews, featuredChannel, lastSpotlight;
   let previewSelection = null, previewTitles = [];
+  let featuredTimer = null, featuredHovered = false;
+  const featuredInterval = 30_000;
   const gridSelector = "[data-carousel-key], .card-slider, .card-grid";
   let mediaById = new Map();
   let media = [],
@@ -125,6 +127,7 @@
     const selected = playable(inScope.length ? { episodes: inScope } : item);
     const key = queue?.remember(inScope.length ? items : [selected, ...items], shuffled);
     if (queue) {
+      stopFeaturedRotation();
       previews?.suspend(true);
       try {
         if (window.parent !== window && window.parent.SanflixPip?.select(window, selected.id, key, returnTo)) return;
@@ -773,17 +776,60 @@
     $("search-input").tabIndex = open ? 0 : -1;
     if (open && focus) $("search-input").focus();
   }
-  function renderHero() {
+  function heroOptions() {
+    if (featuredChannel) return channelTitles(featuredChannel).filter(queue.isVideo);
+    return modern ? previewTitles : featured;
+  }
+
+  function moveFeatured(direction, automatic = false) {
+    const items = heroOptions();
+    if (items.length < 2) return;
+    if (previewSelection) {
+      const index = items.findIndex(item => episodes(item).some(episode => episode.id === previewSelection.id));
+      if (index >= 0) heroIndex = index;
+      previewSelection = null;
+      syncSelectedCards();
+    }
+    heroIndex = (heroIndex + direction + items.length) % items.length;
+    renderHero(automatic);
+  }
+
+  function stopFeaturedRotation() {
+    clearTimeout(featuredTimer);
+    featuredTimer = null;
+  }
+
+  function scheduleFeaturedRotation(restart = false) {
+    if (!modern || document.hidden || failed || !document.body.classList.contains("home-catalog") ||
+        previewTitles.length < 2 || featuredHovered || $("hero").contains(document.activeElement)) {
+      stopFeaturedRotation();
+      return;
+    }
+    if (featuredTimer !== null && !restart) return;
+    stopFeaturedRotation();
+
+    featuredTimer = setTimeout(() => {
+      featuredTimer = null;
+      if (titleActions.isOpen() || document.querySelector(".modal-overlay:not(.hidden), .photo-gallery:not(.hidden)")) {
+        scheduleFeaturedRotation();
+        return;
+      }
+      moveFeatured(1, true);
+    }, featuredInterval);
+  }
+
+  function renderHero(automatic = false) {
     const selectedFile = previewSelection && mediaById.get(previewSelection.id);
     const selected = selectedFile && (previewSelection.grouped ? listTitle(selectedFile) : selectedFile);
     const channel = selected ? channels.find(entry => entry.id === previewSelection.channelId) : featuredChannel;
-    const items = !selected && channel ? channelTitles(channel).filter(queue.isVideo) : modern ? previewTitles : featured;
+    const items = heroOptions();
     if (heroIndex >= items.length) heroIndex = 0;
     const item = selected || items[heroIndex];
     const channelQueue = channel ? queue.ordered(channelTitles(channel)) : undefined;
     const scoped = item && inPlaybackScope(item, channelQueue || browseQueue);
     const target = item && playable(scoped.length ? { episodes: scoped } : item);
     const hero = $("hero");
+    let spotlightChanged = false;
     if (modern) hero.classList.toggle("hidden", failed || (!item && (Boolean(media.length) || filter !== "all" || Boolean(query))));
     previews?.feature(target, Boolean(selected));
     if (!item) {
@@ -797,10 +843,12 @@
         $("hero-description").textContent = media.length ? "" : "Add a file or connect a folder on this server.";
         for (const id of ["hero-play", "hero-info", "hero-save", "hero-tags", "hero-pagination", "hero-channel"]) $(id).classList.add("hidden");
       }
+      if (modern) scheduleFeaturedRotation();
       return;
     }
     if (modern) {
       hero.classList.add("has-feature");
+      $("hero-title").parentElement.setAttribute("aria-live", automatic ? "off" : "polite");
       $("hero-kicker").classList.remove("hidden");
       $("hero-play").classList.remove("hidden");
       const save = $("hero-save");
@@ -823,6 +871,7 @@
       $("hero-channel").onclick = () => spotlightChannel(channel);
       const spotlight = `${selected ? "preview" : channel?.id || ""}:${target.id}`;
       if (spotlight !== lastSpotlight) {
+        spotlightChanged = true;
         lastSpotlight = spotlight;
         const copy = $("hero-title").parentElement;
         copy.getAnimations?.().forEach(animation => animation.cancel());
@@ -858,6 +907,7 @@
     $("hero-position").textContent =
       `${String(heroIndex + 1).padStart(2, "0")} / ${String(items.length).padStart(2, "0")}`;
     $("hero-pagination").classList.toggle("hidden", Boolean(selected) || items.length < 2);
+    if (modern) scheduleFeaturedRotation(spotlightChanged);
   }
   function updateModalFavorite() {
     if (!modalItem) return;
@@ -1113,6 +1163,17 @@
       update();
     });
   }
+  function recentFeatures() {
+    const videos = titles.filter(item => episodes(item).some(queue.isVideo));
+    const items = videos.length ? videos : titles;
+    return items.map(item => {
+      const files = episodes(item);
+      const modified = Math.max(0, ...files.map(file => Number(file.mtime_ns) / 1e9 || 0));
+      const added = Math.max(0, ...files.map(file => Number(file.added_at) || Number(file.mtime_ns) / 1e9 || 0));
+      return { item, added, modified };
+    }).sort((a, b) => b.added - a.added || b.modified - a.modified).map(({ item }) => item);
+  }
+
   async function load() {
     failed = false;
     $("loading-skeleton").classList.remove("hidden");
@@ -1130,7 +1191,7 @@
       populateDiscoveryFilters();
       titles = groupTitles(media.filter(item => !isPhoto(item)));
       readState();
-      featured = [...titles]
+      featured = modern ? recentFeatures() : [...titles]
         .sort(
           (a, b) =>
             Number(Boolean(b.backdrop || b.thumbnail)) -
@@ -1185,7 +1246,23 @@
       });
       applyGridSize();
       previews = window.SanflixPreviews.create($("hero-bg"), $("autoplay-previews"));
-      window.addEventListener("sanflix:browse-resumed", () => previews.suspend(false));
+      const hero = $("hero");
+      const setFeaturedHovered = value => event => {
+        if (event.pointerType !== "mouse" && event.pointerType !== "pen") return;
+        featuredHovered = value;
+        scheduleFeaturedRotation();
+      };
+      hero.addEventListener("pointerenter", setFeaturedHovered(true));
+      hero.addEventListener("pointerleave", setFeaturedHovered(false));
+      hero.addEventListener("focusin", () => scheduleFeaturedRotation());
+      hero.addEventListener("focusout", () => queueMicrotask(scheduleFeaturedRotation));
+      document.addEventListener("visibilitychange", () => scheduleFeaturedRotation());
+      window.addEventListener("pagehide", stopFeaturedRotation);
+      window.addEventListener("pageshow", () => scheduleFeaturedRotation());
+      window.addEventListener("sanflix:browse-resumed", () => {
+        previews.suspend(false);
+        scheduleFeaturedRotation();
+      });
       $("browse-shuffle").onclick = () => {
         const item = queue.random(browseQueue);
         if (item) play(item, browseQueue, true);
@@ -1373,18 +1450,8 @@
       renderActiveTagFilters();
       render();
     });
-    $("hero-prev").addEventListener("click", () => {
-      const count = featuredChannel ? channelTitles(featuredChannel).filter(queue.isVideo).length : (modern ? previewTitles : featured).length;
-      if (!count) return;
-      heroIndex = (heroIndex - 1 + count) % count;
-      renderHero();
-    });
-    $("hero-next").addEventListener("click", () => {
-      const count = featuredChannel ? channelTitles(featuredChannel).filter(queue.isVideo).length : (modern ? previewTitles : featured).length;
-      if (!count) return;
-      heroIndex = (heroIndex + 1) % count;
-      renderHero();
-    });
+    $("hero-prev").addEventListener("click", () => moveFeatured(-1));
+    $("hero-next").addEventListener("click", () => moveFeatured(1));
     $("modal-close").addEventListener("click", () => closeModal());
     $("detail-modal").addEventListener("click", (e) => {
       if (e.target === $("detail-modal")) closeModal();

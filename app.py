@@ -41,7 +41,10 @@ import modern_ui
 import security_config
 import youtube_stream
 import youtube_catalog
-from media_utils import AUDIO_EXTENSIONS, IMAGE_EXTENSIONS, MEDIA_EXTENSIONS, VIDEO_EXTENSIONS, atomic_json, contained_path, fingerprint, media_id as catalog_media_id, read_json
+from media_utils import (
+    AUDIO_EXTENSIONS, IMAGE_EXTENSIONS, MEDIA_EXTENSIONS, VIDEO_EXTENSIONS,
+    atomic_json, contained_path, estimated_added_at, fingerprint, media_id as catalog_media_id, read_json,
+)
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 MEDIA_DIR = os.path.join(BASE_DIR, 'media')
@@ -328,6 +331,19 @@ def logout():
     session.clear()
     return redirect('/login')
 
+def _fill_catalog_addition_dates(items):
+    for item in items:
+        relative = item.get('file')
+        if item.get('added_at') or not isinstance(relative, str) or not relative:
+            continue
+        try:
+            stat = os.stat(contained_path(MEDIA_DIR, os.path.join(BASE_DIR, relative)))
+        except (OSError, ValueError):
+            continue
+        item['added_at'] = estimated_added_at(stat)
+        item.setdefault('mtime_ns', stat.st_mtime_ns)
+
+
 def load_library():
     with _library_lock:
         raw = None
@@ -340,6 +356,7 @@ def load_library():
                 raw = read_json(DATABASE_FILE)
                 if not isinstance(raw, list) or any(not isinstance(x, dict) for x in raw):
                     raise ValueError('Catalog must be a list of media objects')
+                _fill_catalog_addition_dates(raw)
                 _library_cache.update(data=raw, mtime=stamp)
         except FileNotFoundError:
             raw = _library_cache['data'] or []

@@ -229,6 +229,42 @@ class MediaManagementTests(unittest.TestCase):
         self.assertTrue(catalog_store.delete_tag(self.catalog_db, tag["id"]))
         self.assertTrue(catalog_store.delete_channel(self.catalog_db, channel["id"]))
 
+    def test_addition_dates_survive_managed_and_mounted_library_rescans(self):
+        original = self.media / "Original.mp4"
+        original.write_bytes(b"video")
+        legacy = self.media / "Legacy.mp4"
+        legacy.write_bytes(b"video")
+        atomic_json(self.catalog, [
+            {"id": "old", "file": "media/Original.mp4", "title": "Original", "added_at": 10},
+            {"id": "legacy", "file": "media/Legacy.mp4", "title": "Legacy"},
+        ])
+        legacy_date = self.client.get("/api/media/legacy").json["added_at"]
+        self.assertGreater(legacy_date, 0)
+        (self.media / "New.mp4").write_bytes(b"video")
+        with (
+            patch.multiple(scan_media, BASE_DIR=str(self.root), MEDIA_DIR=str(self.media),
+                           DATABASE_DIR=str(self.database), DATABASE_FILE=str(self.catalog)),
+            patch.object(scan_media.shutil, "which", return_value="/usr/bin/mock"),
+            patch.object(scan_media, "get_metadata", return_value={"streams": [{"codec_type": "video"}]}),
+            patch.object(scan_media, "generate_thumbnail", return_value=None),
+            patch.object(scan_media, "artwork_for", return_value={}),
+        ):
+            first = {item["filename"]: item["added_at"] for item in scan_media.scan_media()}
+            second = {item["filename"]: item["added_at"] for item in scan_media.scan_media()}
+        self.assertEqual(first, second)
+        self.assertEqual(second["Original.mp4"], 10)
+        self.assertEqual(second["Legacy.mp4"], legacy_date)
+        self.assertGreater(second["New.mp4"], 10)
+
+        mount = self.root / "mounted"
+        mount.mkdir()
+        library = self.add_library("Mounted", mount)
+        external = self.put_catalog_item(library, "External.mp4")
+        rescanned = self.put_catalog_item(library, "External.mp4")
+        self.assertEqual(rescanned["added_at"], external["added_at"])
+        catalog = {item["filename"]: item["added_at"] for item in self.client.get("/api/media").json}
+        self.assertEqual(catalog, {**second, "External.mp4": external["added_at"]})
+
     def test_create_channel_with_titles_and_edit_membership_individually(self):
         atomic_json(self.catalog, [
             {"id": name, "file": f"media/movies/{name}.mp4", "title": name}

@@ -44,5 +44,6 @@ def video_preview(path, duration):
         duration = 0
     if not math.isfinite(duration):
         duration = 0
-    offset = max(0, min(duration * 0.08, duration - _SECONDS, 90))
+    # Let short clips end naturally so they also start past the opening frames.
+    offset = max(0, duration * 0.25)
     return _encode(str(path), (version["size"], version["mtime_ns"]), round(offset, 2))

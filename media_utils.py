@@ -40,6 +40,11 @@ def fingerprint(path):
     return {'size': stat.st_size, 'mtime_ns': stat.st_mtime_ns}
 
 
+def estimated_added_at(stat):
+    """Best available estimate for files indexed before addition dates were stored."""
+    return getattr(stat, 'st_birthtime', 0) or stat.st_mtime
+
+
 def atomic_replace(source, destination):
     """Windows readers can briefly prevent a rename; keep the old file intact."""
     for attempt in range(100):

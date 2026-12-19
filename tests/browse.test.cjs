@@ -144,6 +144,55 @@ test("hover updates the feature and clicking opens details", async (t) => {
   assert.equal(visible("detail-modal"), true);
 });
 
+test("Home starts with the newest video and rotates while its featured area is idle", async (t) => {
+  const items = [
+    { id: "old", title: "Oldest Film", file: "media/movies/Old.mp4", category: "movie", added_at: 100 },
+    { id: "new", title: "Newest Film", file: "media/movies/New.mp4", category: "movie", added_at: 300 },
+    { id: "middle", title: "Another Film", file: "media/movies/Another.mp4", category: "movie", added_at: 200 },
+    { id: "audio", title: "Newest Audio", file: "media/music/Audio.mp3", category: "music", added_at: 400 },
+  ];
+  const { d, w, input } = await setup(t, { items, modern: true });
+  const title = () => d.getElementById("hero-title").textContent;
+  assert.equal(title(), "Newest Film");
+
+  const setTimeout = w.setTimeout.bind(w), clearTimeout = w.clearTimeout.bind(w);
+  let advance;
+  w.setTimeout = (fn, delay, ...args) => {
+    if (delay !== 30_000) return setTimeout(fn, delay, ...args);
+    advance = fn;
+    return -1;
+  };
+  w.clearTimeout = id => {
+    if (id === -1) advance = undefined;
+    else clearTimeout(id);
+  };
+
+  d.getElementById("hero-play").focus();
+  assert.equal(advance, undefined);
+  d.getElementById("content").focus();
+  await flush();
+  assert.equal(typeof advance, "function");
+  const scheduled = advance;
+  w.dispatchEvent(new w.Event("storage"));
+  assert.equal(advance, scheduled);
+  advance();
+  assert.equal(title(), "Another Film");
+
+  const hero = d.getElementById("hero");
+  for (const type of ["pointerenter", "pointerleave"]) {
+    const pointer = new w.Event(type);
+    Object.defineProperty(pointer, "pointerType", { value: "mouse" });
+    hero.dispatchEvent(pointer);
+    if (type === "pointerenter") assert.equal(advance, undefined);
+  }
+  advance();
+  assert.equal(title(), "Oldest Film");
+  advance();
+  assert.equal(title(), "Newest Film");
+  input("Another");
+  assert.equal(advance, undefined);
+});
+
 test("thumbnail size is applied to the grid and remembered", async (t) => {
   const { d, w, click } = await setup(t, { modern: true, stored: { sanflix_grid_size: { size: "large" } } });
   assert.equal(d.getElementById("catalog").dataset.gridSize, "large");

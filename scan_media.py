@@ -11,10 +11,14 @@ import subprocess
 import re
 import hashlib
 import shutil
+import time
 from pathlib import Path
 from generate_thumbnails import generate_thumbnail
 from poster_fetcher import artwork_for
-from media_utils import AUDIO_EXTENSIONS, IMAGE_EXTENSIONS, MEDIA_EXTENSIONS, VIDEO_EXTENSIONS, atomic_json, contained_path, file_lock
+from media_utils import (
+    AUDIO_EXTENSIONS, IMAGE_EXTENSIONS, MEDIA_EXTENSIONS, VIDEO_EXTENSIONS,
+    atomic_json, contained_path, estimated_added_at, file_lock, read_json,
+)
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 MEDIA_DIR = os.path.join(BASE_DIR, "media")
@@ -366,6 +370,15 @@ def _scan_media():
 
     library = []
     video_count = 0
+    try:
+        stored = read_json(DATABASE_FILE)
+    except (FileNotFoundError, ValueError):
+        stored = None
+    known = None
+    if isinstance(stored, list):
+        known = {entry['file']: entry for entry in stored
+                 if isinstance(entry, dict) and isinstance(entry.get('file'), str)}
+    scan_started = time.time()
 
     print(f"\n[*] Scanning: {MEDIA_DIR}\n")
 
@@ -434,7 +447,13 @@ def _scan_media():
                 resolution = 'Audio'
 
             # File size
-            file_size = os.path.getsize(filepath)
+            stat = os.stat(filepath)
+            file_size = stat.st_size
+            previous = known.get(rel_path) if known is not None else None
+            if previous is None and known is not None:
+                added_at = scan_started
+            else:
+                added_at = (previous or {}).get('added_at') or estimated_added_at(stat)
 
             # Generate thumbnail
             thumbnail = None if audio_only else generate_thumbnail(filepath, duration_seconds=duration)
@@ -452,6 +471,8 @@ def _scan_media():
                 "codec": codec,
                 "size": format_size(file_size),
                 "size_bytes": file_size,
+                "added_at": added_at,
+                "mtime_ns": stat.st_mtime_ns,
                 "thumbnail": thumbnail,
                 "category": category,
                 "media_type": 'audio' if audio_only else 'video',
