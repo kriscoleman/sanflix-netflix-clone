@@ -48,7 +48,7 @@ class Element {
     remove() {}
 }
 
-async function environment({audioTracks = [], savedAudio, strategy = 'direct', autoHLS = false, native = false, missingHLS = false, corrupt = false, blocked = false, main = false, nextEpisode = false, returnTo = '/', sessionData = new Map(), browseURL = {pathname: '/', search: '', hash: ''}, initialScrollY = 0} = {}) {
+async function environment({audioTracks = [], savedAudio, strategy = 'direct', autoHLS = false, native = false, missingHLS = false, corrupt = false, blocked = false, blockSoundAutoplay = false, main = false, nextEpisode = false, returnTo = '/', sessionData = new Map(), browseURL = {pathname: '/', search: '', hash: ''}, initialScrollY = 0} = {}) {
     const elements = new Map();
     const get = id => {
         if (!elements.has(id)) elements.set(id, new Element());
@@ -72,7 +72,11 @@ async function environment({audioTracks = [], savedAudio, strategy = 'direct', a
     get('player-config').dataset.returnTo = returnTo;
     const video = get('video');
     Object.assign(video, {duration: 1000, currentTime: 0, paused: true, ended: false, volume: 1,
-        buffered: {length: 0}, play() { this.paused = false; return Promise.resolve(); },
+        buffered: {length: 0}, play() {
+            if (blockSoundAutoplay && !this.muted) return Promise.reject({name: 'NotAllowedError'});
+            this.paused = false;
+            return Promise.resolve();
+        },
         pause() { this.paused = true; }, load() {}, canPlayType() { return native ? 'probably' : ''; }});
     const timers = new Map(); let timerId = 0;
     const calls = [];
@@ -126,6 +130,13 @@ async function environment({audioTracks = [], savedAudio, strategy = 'direct', a
 
 const languages = [{index: 1, language: 'tam', label: 'Tamil'},
     {index: 3, language: 'eng', label: 'English'}, {index: 5, language: 'hin', label: 'Hindi'}];
+
+test('video starts muted if the browser blocks autoplay with sound', async () => {
+    const e = await environment({blockSoundAutoplay: true});
+    assert.equal(e.video.paused, false);
+    assert.equal(e.video.muted, true);
+    assert.equal(e.get('btn-volume').attributes['aria-label'], 'Unmute');
+});
 
 test('audio menu appears only for multiple tracks and restores a valid saved choice', async () => {
     for (const audioTracks of [[], languages.slice(0, 1)]) {

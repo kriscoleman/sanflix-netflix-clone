@@ -50,6 +50,7 @@ To index a folder already mounted on the server, open **Library menu → Manage 
 - **Preview from the grid.** Hover over a thumbnail on desktop to update the pinned featured area. Select a thumbnail to open Details. Use **Thumbnail size** in the header to choose a grid density.
 - **Organize as you watch.** Use **Save to** and **Tags** from the featured area, Details, or the player. Saving adds the title to My List and opens the channel picker, where you can change membership or create a channel.
 - **Preview and shuffle.** Home features the newest addition first, then rotates every 30 seconds while its controls are idle. Use **Pause featured rotation** to hold a title. Previews play at up to 1080p, start about a quarter of the way into the video, and default to muted. The preview sound and rotation settings are saved in your browser. Toggle **Autoplay previews** in the library menu, or use **Shuffle** to pick a video from the current tab, channel, or search.
+- **Browse without the featured panel.** Use **Hide featured preview** to give the grid more room, then **Show featured preview** to bring it back. Sanflix remembers your choice.
 - **Watch on demand.** Play compatible files directly, select an audio track, and use the player’s HLS control to prepare a stream for reuse. Series include season selection and next-episode playback. [Playback details](docs/PLAYBACK-SYNC.md)
 - **Keep watching while browsing.** Use the picture-in-picture button in a supported browser. Selecting a library title returns to the full player.
 - **Share a title.** Open a title’s details to create a private link with an expiry and separate playback and download permissions. Revoke links under **Shared links**. Set `SANFLIX_SHARE_CREATORS=viewers` in `sanflix.env` if viewers should be able to create links.
@@ -61,6 +62,8 @@ Press `/` to search the library. In the player, use Space to play or pause, the 
 ## Photos
 
 Open **Photos** to browse gallery cards for folders and individual cards for photos in the current folder. Photos restores your scroll position when you go back to a folder or close the viewer. Use **Thumbnail size** to choose a photo grid size. Run **Scan** on existing photo libraries to generate thumbnails and read image dimensions.
+
+Use browser Back and Forward to move through galleries and the photo viewer. Photos links include the current folder, tag, search, and open photo when applicable.
 
 - **Play slideshow** includes photos in the current folder and its subfolders. **Shuffle photos** plays those photos in random order.
 - Use **+** on any gallery card to add it to the queue. Select galleries across folders and open **Play queue** to play them in selection order. If galleries overlap, each photo plays once.

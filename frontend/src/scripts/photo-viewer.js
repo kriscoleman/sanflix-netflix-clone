@@ -10,21 +10,18 @@ const dragStep = {
   ArrowLeft: [110, 0], ArrowRight: [-110, 0], ArrowUp: [0, 110], ArrowDown: [0, -110],
 };
 let active;
-let opening = false;
+let openRequest = 0;
+let closingFromURL = false;
 
 async function open(items, options = {}) {
-  if (!items.length || opening || active) return;
+  if (!items.length || active) return;
+  const request = ++openRequest;
   const scrollTop = window.scrollY;
-  opening = true;
-  try {
-    const { default: PhotoSwipe } = await import("photoswipe");
-    show(PhotoSwipe, items, options, scrollTop);
-  } finally {
-    opening = false;
-  }
+  const { default: PhotoSwipe } = await import("photoswipe");
+  if (request === openRequest && !active) show(PhotoSwipe, items, options, scrollTop);
 }
 
-function show(PhotoSwipe, items, { id, autoplay, findReturnFocus, getTags, loadTags, onTagsChanged }, scrollTop) {
+function show(PhotoSwipe, items, { id, autoplay, findReturnFocus, getTags, loadTags, onTagsChanged, onSlide, onClose }, scrollTop) {
   const { displayTitle, readStore, writeStore } = window.Sanflix;
   const { original } = window.SanflixPhotos;
   const titleActions = window.SanflixTitleActions;
@@ -224,6 +221,7 @@ function show(PhotoSwipe, items, { id, autoplay, findReturnFocus, getTags, loadT
     showTags(item);
     const changed = displayedIndex !== pswp.currIndex;
     displayedIndex = pswp.currIndex;
+    if (changed) onSlide?.(item);
     if (changed && titleActions.isOpen(tagButton)) titleActions.close();
     const slide = pswp.currSlide;
     requestAnimationFrame(() => {
@@ -287,6 +285,9 @@ function show(PhotoSwipe, items, { id, autoplay, findReturnFocus, getTags, loadT
     target?.focus({ preventScroll: true });
     window.scrollTo({ top: scrollTop, behavior: "instant" });
     window.dispatchEvent(new Event("sanflix:photo-viewer-close"));
+    const shouldUpdateURL = !closingFromURL;
+    closingFromURL = false;
+    if (shouldUpdateURL) onClose?.();
   });
 
   chrome.addEventListener("click", event => {
@@ -304,4 +305,14 @@ function show(PhotoSwipe, items, { id, autoplay, findReturnFocus, getTags, loadT
   pswp.init();
 }
 
-window.SanflixPhotoViewer = { open, isOpen: () => Boolean(active) };
+window.SanflixPhotoViewer = {
+  open,
+  isOpen: () => Boolean(active),
+  close() {
+    ++openRequest;
+    if (active) {
+      closingFromURL = true;
+      active.close();
+    }
+  },
+};

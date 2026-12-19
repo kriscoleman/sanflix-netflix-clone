@@ -3,9 +3,20 @@ const fs = require("node:fs");
 const path = require("node:path");
 const test = require("node:test");
 const { JSDOM } = require("jsdom");
-const { catalog, queuedPhotos, shuffle } = require("../static/photo-library.js");
+const { catalog, queuedPhotos, shuffle, readRoute, routeURL } = require("../static/photo-library.js");
 
 const photo = (id, relative_path, library_id = "one") => ({ id, relative_path, library_id });
+
+test("Photos URLs round-trip folder paths, tags, search and the current image", () => {
+  const route = { folder: JSON.stringify(["managed", "Côte & City", "Day #1"]), tag: "", search: "blue sky", photo: "one" };
+  const url = routeURL("http://localhost/?layout=large#photo", route);
+  assert.equal(url.hash, "");
+  assert.equal(url.searchParams.get("folder"), "Côte & City/Day #1");
+  assert.equal(url.searchParams.get("layout"), "large");
+  assert.deepEqual(readRoute(url), route);
+  assert.equal(routeURL(url, null).search, "?layout=large");
+  assert.equal(readRoute("http://localhost/#movies"), null);
+});
 
 test("photo catalog lists direct files and immediate folders in each library", () => {
   const { roots } = catalog([

@@ -166,6 +166,22 @@
 .hero-pagination .icon-button:hover {
   background: #373231;
 }
+.featured-reveal {
+  position: sticky;
+  top: calc(var(--header) + 0.45rem);
+  z-index: 11;
+  display: flex;
+  justify-content: flex-end;
+  padding-inline: var(--gutter);
+  pointer-events: none;
+}
+.featured-reveal button {
+  pointer-events: auto;
+  padding-block: 0.35rem;
+  margin-block: 0.35rem;
+  font-size: 0.8rem;
+  background: var(--panel);
+}
 .preview-sound[data-muted="true"] .sound-playing,
 .preview-sound[data-muted="false"] .sound-muted,
 #hero-rotation[data-paused="true"] .rotation-pause,

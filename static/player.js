@@ -40,6 +40,7 @@
             let selectedAudio = null;
             let audioRequest = 0;
             let autoplayAfterLoad = true;
+            let playAttempt = 0;
             let lastInputMode = 'pointer';
 
             function playerUrl(id) {
@@ -127,6 +128,7 @@
 
             // ─── Initialize ───
             async function init(id = mediaId) {
+                ++playAttempt;
                 const request = ++itemRequest;
                 if (queue) {
                     titleActions?.close(false);
@@ -265,6 +267,7 @@
             }
 
             function loadVideo(startTime = 0, autoplay = true) {
+                ++playAttempt;
                 finished = false;
                 autoplayAfterLoad = autoplay;
                 if (hlsInstance) { hlsInstance.destroy(); hlsInstance = null; }
@@ -279,7 +282,7 @@
                 setLoadingHint(isTranscoded ? 'Preparing your video...' : 'Loading...');
                 video.pause();
                 video.src = streamURL(mediaData.file, streamOffset, forceTranscode, selectedAudio);
-                if (autoplay) video.play().catch(() => {});
+                if (autoplay) startPlayback(true);
             }
 
             function audioQuery(index = selectedAudio) {
@@ -493,11 +496,29 @@
                 showControls();
             }
 
+            function startPlayback(allowMuted = false) {
+                const attempt = ++playAttempt;
+                video.play().catch(error => {
+                    if (attempt !== playAttempt) return;
+                    if (allowMuted && error?.name === 'NotAllowedError' && !video.muted &&
+                        (queue ? queue.isVideo(mediaData) : mediaData?.media_type !== 'audio')) {
+                        video.muted = true;
+                        updateVolumeIcon();
+                        startPlayback();
+                        return;
+                    }
+                    isPlaying = false;
+                    updatePlayIcon();
+                    showControls();
+                });
+            }
+
             function togglePlay() {
                 if (video.paused) {
-                    video.play().catch(() => { isPlaying = false; updatePlayIcon(); showControls(); });
+                    startPlayback();
                     flashIndicator('play');
                 } else {
+                    ++playAttempt;
                     video.pause();
                     isPlaying = false;
                     flashIndicator('pause');
@@ -517,6 +538,7 @@
 
             function updateVolumeIcon() {
                 const icon = document.getElementById('icon-volume');
+                document.getElementById('btn-volume').setAttribute('aria-label', video.muted ? 'Unmute' : 'Mute');
                 if (video.muted || video.volume === 0) {
                     icon.innerHTML = '<polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" fill="currentColor"></polygon><line x1="23" y1="9" x2="17" y2="15"></line><line x1="17" y1="9" x2="23" y2="15"></line>';
                 } else {
@@ -1136,6 +1158,7 @@
             }
 
             function playHLS(playlistUrl, startTime = null, autoplay = true) {
+                ++playAttempt;
                 const position = startTime === null
                     ? (isTranscoded ? streamOffset : 0) + (video.currentTime || 0) : startTime;
                 closeHLSPanel();
@@ -1156,14 +1179,15 @@
                 // Native HLS works even if the JavaScript library is unavailable.
                 if (video.canPlayType('application/vnd.apple.mpegurl')) {
                     video.src = playlistUrl;
-                    if (autoplay) video.play().catch(() => {});
+                    if (autoplay) startPlayback(true);
                 } else if (window.Hls && Hls.isSupported()) {
                     hlsInstance = new Hls({maxBufferLength: 30, maxMaxBufferLength: 60,
                         enableWorker: true, lowLatencyMode: false, startPosition: pendingResume});
+                    const stream = hlsInstance;
                     hlsInstance.loadSource(playlistUrl);
                     hlsInstance.attachMedia(video);
                     hlsInstance.on(Hls.Events.MANIFEST_PARSED, () => {
-                        if (autoplay) video.play().catch(() => {});
+                        if (autoplay && hlsInstance === stream) startPlayback(true);
                     });
                     hlsInstance.on(Hls.Events.ERROR, (event, data) => {
                         if (data.fatal) {

@@ -8,6 +8,37 @@
   const pathParts = item => String(item.relative_path || item.filename || "").split("/").filter(Boolean);
   const folderKey = (library, parts) => JSON.stringify([library, ...parts]);
   const countLabel = count => `${count} ${count === 1 ? "photo" : "photos"}`;
+  const photoParams = ["tab", "library", "folder", "tag", "q", "photo"];
+
+  function readRoute(href) {
+    const params = new URL(href).searchParams;
+    if (params.get("tab") !== "photos") return null;
+    const library = params.get("library");
+    return {
+      folder: library ? folderKey(library, (params.get("folder") || "").split("/").filter(Boolean)) : null,
+      tag: params.get("tag") || "",
+      search: params.get("q") || "",
+      photo: params.get("photo") || "",
+    };
+  }
+
+  function routeURL(href, route) {
+    const url = new URL(href);
+    const params = url.searchParams;
+    for (const key of photoParams) params.delete(key);
+    if (!route) return url;
+    url.hash = "";
+    params.set("tab", "photos");
+    if (route.folder) {
+      const [library, ...parts] = JSON.parse(route.folder);
+      params.set("library", library);
+      if (parts.length) params.set("folder", parts.join("/"));
+    }
+    if (route.tag) params.set("tag", route.tag);
+    if (route.search) params.set("q", route.search);
+    if (route.photo) params.set("photo", route.photo);
+    return url;
+  }
 
   function catalog(photos) {
     const nodes = new Map();
@@ -52,7 +83,7 @@
   }
 
   if (typeof module === "object" && module.exports) {
-    module.exports = { catalog, queuedPhotos, shuffle };
+    module.exports = { catalog, queuedPhotos, shuffle, readRoute, routeURL };
     return;
   }
 
@@ -103,6 +134,17 @@
     host.dataset.photoSize = size.value;
 
     const positionKey = () => JSON.stringify([folderKeyNow, tagId, search]);
+    const route = () => readRoute(root.location.href);
+    const locationState = () => ({ folder: folderKeyNow, tag: tagId, search });
+
+    function writeRoute(next, { replace = false, viewer = false } = {}) {
+      const url = routeURL(root.location.href, next);
+      if (url.href === root.location.href) return;
+      const state = replace ? { ...root.history.state } : { photoPrevious: root.location.href };
+      state.photoViewer = viewer;
+      root.history[replace ? "replaceState" : "pushState"](state, "", url);
+      root.history.scrollRestoration = "manual";
+    }
 
     function focusTarget(element) {
       const attribute = focusAttributes.find(name => element?.hasAttribute(name));
@@ -125,10 +167,11 @@
       root.scrollTo?.({ top: position?.top || 0, behavior: "instant" });
     }
 
-    function view(folder, nextTag, { trigger, focus = true } = {}) {
+    function view(folder, nextTag, { trigger, focus = true, replace = false } = {}) {
       rememberPosition(trigger);
       folderKeyNow = folder?.key || null;
       tagId = nextTag || "";
+      if (route()) writeRoute(locationState(), { replace });
       paint();
       if (!host.closest(".hidden, [hidden]")) restorePosition(focus);
     }
@@ -144,15 +187,31 @@
       $(".photo-queue-status").textContent = `${queued.size} ${queued.size === 1 ? "gallery" : "galleries"} · ${countLabel(count)}`;
     }
 
-    function open(items, id, { autoplay = false, shuffled = false, trigger = document.activeElement } = {}) {
+    function open(items, id, { autoplay = false, shuffled = false, trigger = document.activeElement, fromURL = false } = {}) {
       if (!items.length) return;
       if (!root.SanflixPhotoViewer) {
         status.textContent = "The photo viewer couldn’t load. Reload Sanflix and try again.";
         return;
       }
       status.textContent = "";
-      root.SanflixPhotoViewer.open(shuffled ? shuffle(items) : items, {
+      const sequence = shuffled ? shuffle(items) : items;
+      const current = route();
+      if (current && !fromURL) {
+        rememberPosition(trigger);
+        writeRoute({ ...current, photo: id || sequence[0].id }, { viewer: true });
+      }
+      root.SanflixPhotoViewer.open(sequence, {
         id, autoplay, findReturnFocus: focusTarget(trigger), getTags: () => tags || [], loadTags,
+        onSlide(item) {
+          const state = route();
+          if (current && state?.photo) writeRoute({ ...state, photo: item.id }, { replace: true, viewer: root.history.state?.photoViewer });
+        },
+        onClose() {
+          const state = route();
+          if (!current || !state?.photo) return;
+          if (root.history.state?.photoViewer) root.history.back();
+          else writeRoute({ ...state, photo: "" }, { replace: true });
+        },
         onTagsChanged() {
           photoTags = tags || [];
           paintTags();
@@ -162,6 +221,23 @@
       }).catch(() => {
         status.textContent = "The photo viewer couldn’t open. Reload Sanflix and try again.";
       });
+    }
+
+    function syncViewer() {
+      const state = route();
+      if (!state?.photo) {
+        root.SanflixPhotoViewer?.close();
+        return;
+      }
+      if (root.SanflixPhotoViewer?.isOpen()) return;
+      const item = tree.ordered.find(photo => photo.id === state.photo);
+      if (!item) return;
+      const folder = tree.nodes.get(folderKeyNow);
+      const album = folder || tree.nodes.get(folderKey(item.library_id || "managed", pathParts(item).slice(0, -1)));
+      const candidates = tagId ? visiblePhotos() : album?.photos.filter(matches) || [];
+      const items = candidates.some(photo => photo.id === item.id) ? candidates : [item];
+      const trigger = [...host.querySelectorAll("[data-photo-item]")].find(button => button.dataset.photoItem === item.id);
+      open(items, item.id, { trigger, fromURL: true });
     }
 
     function paintTags() {
@@ -253,12 +329,18 @@
       }
       mode = options.overview ? "overview" : "browser";
       search = options.search || "";
+      if (options.route) {
+        folderKeyNow = tree.nodes.has(options.route.folder) ? options.route.folder : null;
+        tagId = options.route.tag;
+      }
       matches = options.matches || (() => true);
       if (!options.overview) {
         loadTags().then(result => {
           if (photoTags === result) return;
           photoTags = result;
-          if (tagId && !result.some(tag => tag.id === tagId)) return view(null, null, { focus: false });
+          if (tagId && !result.some(tag => tag.id === tagId) && !route()?.photo) {
+            return view(null, null, { focus: false, replace: true });
+          }
           paintTags();
           if (tagId) paintBreadcrumb(tree.nodes.get(folderKeyNow));
         }).catch(() => {});
@@ -291,7 +373,7 @@
         if (mode === "overview") {
           folderKeyNow = photoFolder;
           tagId = "";
-          onNavigate();
+          onNavigate(locationState());
           breadcrumb.querySelector('[aria-current="page"]')?.focus({ preventScroll: true });
         } else view(tree.nodes.get(photoFolder), null, { trigger: button });
       } else if (photoTag) {
@@ -349,13 +431,23 @@
     return {
       render,
       open,
+      route,
+      routeURL,
+      locationState,
+      writeRoute,
+      syncViewer,
       rememberPosition,
       restorePosition,
       back() {
         if (mode !== "browser" || (!folderKeyNow && !tagId)) return false;
+        const previous = root.history.state?.photoPrevious;
+        if (route() && previous && readRoute(previous)) {
+          root.history.back();
+          return true;
+        }
         const origin = openedFrom.get(folderKeyNow);
         const parent = origin === undefined ? tree.nodes.get(folderKeyNow)?.parent : tree.nodes.get(origin);
-        view(parent);
+        view(parent, null, { replace: true });
         return true;
       },
       invalidateTags() {

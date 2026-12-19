@@ -24,13 +24,14 @@ const tools = [
   { key: "hub-page", href: "/hub", label: "Hub", icon: "device-phone-mobile" },
 ];
 const thumbnailSizes = [["compact", "Compact"], ["standard", "Standard"], ["large", "Large"], ["extra-large", "Extra large"]];
+const tabHref = (key: string) => key === "all" ? "/" : key === "photo" ? "/?tab=photos" : `/#${key}`;
 ---
 <a class="skip-link" href="#content">Skip to content</a>
 <header class="site-header" id="navbar">
   <div class="site-header-inner">
     <Brand />
     <nav class="primary-nav" aria-label="Main navigation">
-      {tabs.map(({ key, label }) => <a class="nav-link" data-filter={browse ? key : undefined} href={key === "all" ? "/" : `/#${key}`}><span>{label}</span></a>)}
+      {tabs.map(({ key, label }) => <a class="nav-link" data-filter={browse ? key : undefined} href={tabHref(key)}><span>{label}</span></a>)}
       {tools.map(({ key, href, label }) => <a class:list={["nav-link nav-utility", href === `/${page}` && "active"]} data-tab-key={browse ? key : undefined} href={href} aria-current={href === `/${page}` ? "page" : undefined}><span>{label}</span></a>)}
     </nav>
     <div class="header-actions">
@@ -77,7 +78,7 @@ const thumbnailSizes = [["compact", "Compact"], ["standard", "Standard"], ["larg
   </div>
 </header>
 <nav class="bottom-nav" aria-label="Mobile navigation">
-  {tabs.map(({ key, label, icon }) => <a class="nav-link" data-filter={browse ? key : undefined} href={key === "all" ? "/" : `/#${key}`}><Icon name={icon} /><span>{label}</span></a>)}
+  {tabs.map(({ key, label, icon }) => <a class="nav-link" data-filter={browse ? key : undefined} href={tabHref(key)}><Icon name={icon} /><span>{label}</span></a>)}
   {browse && <button type="button" class="nav-link" id="mobile-search"><Icon name="magnifying-glass" /><span>Search</span></button>}
 </nav>
 <script is:inline src="/static/modern-header.js" defer></script>

@@ -55,8 +55,12 @@ const shelves = [
         <span id="hero-position"></span>
         <button type="button" class="icon-button" id="hero-prev" aria-label="Previous featured title"><Icon name="chevron-left" /></button>
         <button type="button" class="icon-button" id="hero-next" aria-label="Next featured title"><Icon name="chevron-right" /></button>
+        <button type="button" class="icon-button" id="hide-featured" aria-controls="hero" aria-expanded="true" aria-label="Hide featured preview" title="Hide featured preview"><Icon name="chevron-up" /></button>
       </div>
     </section>
+    <div class="featured-reveal hidden" id="featured-reveal">
+      <button type="button" class="btn-info" id="show-featured" aria-controls="hero" aria-expanded="false"><Icon name="chevron-down" /> Show featured preview</button>
+    </div>
     <div id="loading-skeleton" class="loading-skeleton" role="status" aria-label="Loading library">
       <div class="skeleton skeleton-row-title"></div>
       <div class="skeleton-cards">{Array.from({ length: 5 }, () => <div class="skeleton skeleton-card"></div>)}</div>
