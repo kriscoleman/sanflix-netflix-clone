@@ -63,6 +63,7 @@
         ) || item
       : item;
   }
+  function isPhoto(item) { return item?.media_type === "image" || item?.category === "photo" || /\.(jpe?g|png|gif|webp|bmp|tiff?|heic)$/i.test(item?.filename || item?.file || ""); }
   function saved(item) {
     return episodes(listTitle(item)).some((ep) => favorites.includes(ep.id));
   }
@@ -238,7 +239,7 @@
     notify(remove ? "Removed from My List" : "Added to My List");
   }
   function cardArt(item) {
-    if (item.media_type === "image") return { src: item.file ? Sanflix.streamURL(item.file) : null, fit: true };
+    if (isPhoto(item)) return { src: item.file ? `stream/${item.file}` : null, fit: true };
     if (item.backdrop) return { src: item.backdrop, fit: false };
     if (item.poster) return { src: item.poster, fit: true };
     return { src: item.thumbnail, fit: false };
@@ -259,7 +260,7 @@
     const art = cardArt(item);
     const tagMarkup = (item.tags || []).slice(0, 3).map((tag) => `<span class="card-tag" style="--tag-color:${esc(tag.color || "#8b7cff")}">${esc(tag.name)}</span>`).join("");
     card.innerHTML = `<div class="card-thumbnail${art.fit ? " poster-fit" : ""}"${art.fit ? ` style="--art:url('${pathURL("/", art.src)}')"` : ""}><button class="card-open" aria-label="More info about ${esc(title)}"><span class="placeholder-thumb">${item.media_type === "audio" ? "♫" : "S"}</span>${art.src ? `<img src="${pathURL("/", art.src)}" alt="" loading="lazy" decoding="async">` : ""}<span class="card-shade"></span><span class="card-image-title">${esc(title)}</span></button>${qualityLabel(item) ? `<span class="card-quality">${qualityLabel(item)}</span>` : ""}${continuing ? `<div class="card-progress" aria-label="${Math.round(pct)}% watched"><div style="width:${pct}%"></div></div>` : ""}</div><div class="card-info"><div class="card-copy"><button class="card-title" title="${esc(title)}">${esc(title)}</button><p class="card-meta">${esc(continuing ? `${item.episode ? `S${item.season || 1} · E${item.episode} · ` : ""}${remaining} min left` : metadata(item).slice(0, 4).join(" · "))}</p>${tagMarkup ? `<div class="card-tags">${tagMarkup}</div>` : ""}</div><div class="card-actions"><button class="card-play-btn" aria-label="${playLabel(item)} ${esc(title)}">${icon("play")}</button><button class="card-fav ${saved(item) ? "active" : ""}" aria-label="${saved(item) ? "Remove from" : "Add to"} My List: ${esc(title)}" aria-pressed="${saved(item)}">${icon(saved(item) ? "check" : "plus")}</button></div></div>`;
-    card.querySelector(".card-open").addEventListener("click", () => item.media_type === "image" ? openGallery(photoAlbum(item), item.id) : openModal(item));
+    card.querySelector(".card-open").addEventListener("click", () => isPhoto(item) ? openGallery(photoAlbum(item), item.id) : openModal(item));
     card
       .querySelector(".card-title")
       .addEventListener("click", () => openModal(item));
@@ -269,7 +270,7 @@
     card
       .querySelector(".card-fav")
       .addEventListener("click", () => toggleFavorite(item));
-    if (item.media_type === "image") {
+    if (isPhoto(item)) {
       card.querySelector(".card-play-btn").classList.add("hidden");
       card.querySelector(".card-fav").classList.add("hidden");
       card.querySelector(".card-image-title").classList.add("hidden");
@@ -282,7 +283,7 @@
   }
   function photoAlbum(item) {
     const folder = String(item.relative_path || item.filename || "").split("/").slice(0, -1).join("/");
-    return media.filter(photo => photo.media_type === "image" && photo.library_id === item.library_id && String(photo.relative_path || "").split("/").slice(0, -1).join("/") === folder).sort((a,b) => String(a.filename).localeCompare(String(b.filename)));
+    return media.filter(photo => isPhoto(photo) && photo.library_id === item.library_id && String(photo.relative_path || photo.filename || "").split("/").slice(0, -1).join("/") === folder).sort((a,b) => String(a.filename).localeCompare(String(b.filename)));
   }
   function openGallery(items, id) { galleryItems = items; galleryIndex = Math.max(0, items.findIndex(item => item.id === id)); galleryZoomed = false; $("photo-gallery").classList.remove("hidden"); $("photo-gallery").focus(); renderGallery(); }
   function renderGallery() { const item = galleryItems[galleryIndex]; if (!item) return; $("gallery-image").src = Sanflix.streamURL(item.file); $("gallery-image").classList.toggle("zoomed", galleryZoomed); $("gallery-caption").textContent = item.title || item.filename; $("gallery-count").textContent = `${galleryIndex + 1} / ${galleryItems.length}`; }
@@ -434,7 +435,7 @@
         titles.filter((m) => m.category === category),
         !searching && (home || filter === category),
       );
-    const photos = media.filter(item => item.media_type === "image");
+    const photos = media.filter(isPhoto);
     const photoHost = $("photos-albums"); photoHost.innerHTML = "";
     const albums = new Map();
     photos.forEach(item => { const key = `${item.library_name || "Photos"}/${String(item.relative_path || item.filename).split("/").slice(0,-1).join("/")}`; if (!albums.has(key)) albums.set(key, []); albums.get(key).push(item); });
@@ -453,7 +454,7 @@
         ? list
         : filter === "all"
           ? titles
-          : filter === "photo" ? media.filter((m) => m.media_type === "image") : titles.filter((m) => m.category === filter);
+          : filter === "photo" ? media.filter(isPhoto) : titles.filter((m) => m.category === filter);
     if (searching) {
       visible = visible.filter(matchesDiscovery);
       $("search-grid").innerHTML = "";
@@ -675,7 +676,7 @@
     try {
       const data = await requestJSON("/api/media");
       if (!Array.isArray(data)) throw new Error("Invalid library");
-      media = data;
+      media = data.map(item => isPhoto(item) ? {...item, media_type:"image", category:"photo"} : item);
       [tags, channels] = await Promise.all([
         requestJSON("/api/tags").catch(() => []),
         requestJSON("/api/channels").catch(() => []),
@@ -683,7 +684,7 @@
       if (!Array.isArray(tags)) tags = [];
       if (!Array.isArray(channels)) channels = [];
       populateDiscoveryFilters();
-      titles = groupTitles(media);
+      titles = groupTitles(media.filter(item => !isPhoto(item)));
       readState();
       featured = [...titles]
         .sort(
