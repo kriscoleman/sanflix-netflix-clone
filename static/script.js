@@ -723,10 +723,22 @@
   }
   document.addEventListener("DOMContentLoaded", () => {
     const tabPrefsKey = "sanflix_visible_tabs_v1";
-    const tabLinks = [...document.querySelectorAll(".category-tabs .nav-link[data-filter]")];
+    const tabLinks = [...new Map([...document.querySelectorAll(".nav-link[data-filter]")].map(link => [link.dataset.filter, link])).values()];
     let tabPrefs = {}; try { tabPrefs = JSON.parse(localStorage.getItem(tabPrefsKey) || "{}"); } catch (_) {}
+    const tabNamesKey = "sanflix_tab_names_v1";
+    let tabNames = {}; try { tabNames = JSON.parse(localStorage.getItem(tabNamesKey) || "{}"); } catch (_) {}
     const options = $("tab-settings-options");
-    tabLinks.forEach(link => { const key = link.dataset.filter; const label = link.textContent.trim(); const row = document.createElement("label"); row.className = "tab-setting-option"; row.innerHTML = `<input type="checkbox" ${tabPrefs[key] === false ? "" : "checked"}> ${esc(label)}`; const input = row.querySelector("input"); input.onchange = () => { tabPrefs[key] = input.checked; localStorage.setItem(tabPrefsKey, JSON.stringify(tabPrefs)); document.querySelectorAll(`.nav-link[data-filter="${key}"]`).forEach(node => node.classList.toggle("hidden", !input.checked)); }; options.appendChild(row); document.querySelectorAll(`.nav-link[data-filter="${key}"]`).forEach(node => node.classList.toggle("hidden", tabPrefs[key] === false)); });
+    tabLinks.forEach(link => {
+      const key = link.dataset.filter, defaultName = link.textContent.trim(), links = [...document.querySelectorAll(`.nav-link[data-filter="${key}"]`)];
+      if (tabNames[key]) links.forEach(node => { node.textContent = tabNames[key]; });
+      const row = document.createElement("div"); row.className = "tab-setting-option";
+      row.innerHTML = `<label><input type="checkbox" ${tabPrefs[key] === false ? "" : "checked"}> Show</label><input class="form-input tab-name-input" aria-label="${esc(defaultName)} tab name" maxlength="24" value="${esc(tabNames[key] || defaultName)}">`;
+      const checkbox = row.querySelector("input[type=checkbox]");
+      checkbox.onchange = () => { tabPrefs[key] = checkbox.checked; localStorage.setItem(tabPrefsKey, JSON.stringify(tabPrefs)); links.forEach(node => node.classList.toggle("hidden", !checkbox.checked)); };
+      const nameInput = row.querySelector(".tab-name-input");
+      nameInput.oninput = () => { const name = nameInput.value.trim() || defaultName; tabNames[key] = name; localStorage.setItem(tabNamesKey, JSON.stringify(tabNames)); links.forEach(node => { node.textContent = name; }); };
+      options.appendChild(row); links.forEach(node => node.classList.toggle("hidden", tabPrefs[key] === false));
+    });
     $("tab-settings-button").onclick = () => $("tab-settings-modal").classList.remove("hidden"); $("tab-settings-close").onclick = () => $("tab-settings-modal").classList.add("hidden");
     $("tab-settings-modal").addEventListener("click", event => { if (event.target === $("tab-settings-modal")) $("tab-settings-modal").classList.add("hidden"); });
     $("gallery-prev").onclick = () => moveGallery(-1); $("gallery-next").onclick = () => moveGallery(1); $("gallery-close").onclick = () => $("photo-gallery").classList.add("hidden");
