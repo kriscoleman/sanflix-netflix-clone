@@ -74,6 +74,8 @@
         manager.tags.map((tag) => `<option value="${esc(tag.id)}">${esc(tag.category)} · ${esc(tag.name)}</option>`).join("");
       document.getElementById("media-item-tag-select").innerHTML = '<option value="">Choose a tag</option>' +
         manager.tags.map((tag) => `<option value="${esc(tag.id)}">${esc(tag.category)} · ${esc(tag.name)}</option>`).join("");
+      const channelTagSelect = document.getElementById("channel-tag-source");
+      if (channelTagSelect) channelTagSelect.innerHTML = manager.tags.map((tag) => `<option value="${esc(tag.id)}">${esc(tag.name)}</option>`).join("");
       document.getElementById("tag-list").innerHTML = manager.tags.map((tag) => `<article class="manager-card"><div class="manager-card-copy"><strong><i class="tag-swatch" style="--tag-color:${esc(tag.color)}"></i>${esc(tag.name)}</strong><span>${esc(tag.category)} · ${tag.item_count || 0} items</span><span>${esc(tag.description || "")}</span></div><div class="manager-actions"><button class="btn-info" data-tag-action="edit" data-id="${esc(tag.id)}">Edit</button><button class="btn-info danger-action" data-tag-action="delete" data-id="${esc(tag.id)}">Delete</button></div></article>`).join("") || '<p class="muted">Create tags to organize your media.</p>';
     }
     function renderChannels() {
@@ -397,6 +399,24 @@
         await api(`/api/admin/channels/${channel.id}/items`, { method: "PUT", body: { item_ids: itemIds } });
         event.currentTarget.reset(); document.getElementById("channel-id").value = ""; document.getElementById("channel-visible").checked = true; channelOrder = []; await loadManager(); status("channel-status", "Channel saved.");
       } catch (error) { status("channel-status", error.message, true); }
+    });
+    document.getElementById("channel-from-tags-form").addEventListener("submit", async (event) => {
+      event.preventDefault();
+      const tagIds = [...document.getElementById("channel-tag-source").selectedOptions].map(option => option.value);
+      const statusBox = document.getElementById("channel-from-tags-status");
+      if (!tagIds.length) { statusBox.textContent = "Choose at least one label."; return; }
+      try {
+        const mode = document.getElementById("channel-tag-match").value;
+        const matches = manager.media.filter(item => {
+          const assigned = new Set((item.tags || []).map(tag => tag.id));
+          const count = tagIds.filter(id => assigned.has(id)).length;
+          return mode === "all" ? count === tagIds.length : count > 0;
+        });
+        if (!matches.length) { statusBox.textContent = "No titles match those labels yet."; return; }
+        const channel = await api("/api/admin/channels", {method:"POST", body:{name:document.getElementById("channel-tag-name").value.trim(), description:`Created from ${tagIds.map(id => manager.tags.find(tag => tag.id === id)?.name).filter(Boolean).join(mode === "all" ? " + " : " or ")}`, visible:true}});
+        await api(`/api/admin/channels/${channel.id}/items`, {method:"PUT", body:{item_ids:matches.map(item => item.id)}});
+        event.currentTarget.reset(); await loadManager(); statusBox.textContent = `Created “${channel.name}” with ${matches.length} titles.`;
+      } catch (error) { statusBox.textContent = error.message; }
     });
     document.getElementById("channel-items").addEventListener("change", () => renderChannelOrder());
     document.getElementById("channel-order-list").addEventListener("click", (event) => {

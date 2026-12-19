@@ -509,6 +509,13 @@
             <div class="manager-actions"><button class="btn-play" type="submit">Save channel</button><button class="btn-info" type="button" id="channel-new">New channel</button></div><div class="form-status" id="channel-status" role="status"></div>
           </form>
           <div id="channel-list" class="manager-list"></div>
+          <form id="channel-from-tags-form" class="manager-quick-tools">
+            <h4>Create a channel from labels</h4>
+            <label for="channel-tag-name">Channel name</label><input id="channel-tag-name" class="form-input" maxlength="100" required placeholder="e.g. Superhero watchlist">
+            <label for="channel-tag-source">Labels</label><select id="channel-tag-source" multiple size="5"></select>
+            <label for="channel-tag-match">Include titles with</label><select id="channel-tag-match"><option value="all">All selected labels</option><option value="any">Any selected label</option></select>
+            <button type="submit" class="btn-info">Create channel from labels</button><div id="channel-from-tags-status" class="form-status" role="status"></div>
+          </form>
         </section>
       </div>
     </div>
