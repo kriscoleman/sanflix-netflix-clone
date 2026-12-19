@@ -84,6 +84,7 @@
     const p = progress[playable(item).id];
     return p?.percent > 2 && p?.percent < 95 ? "Resume" : "Play";
   }
+  function myListName() { try { return JSON.parse(localStorage.getItem("sanflix_tab_names_v1") || "{}").favorites || "My List"; } catch (_) { return "My List"; } }
   function play(item) {
     const returnTo = `${window.location.pathname}${window.location.search}${window.location.hash}`;
     const browseState = {
@@ -237,7 +238,7 @@
       );
       (replacement || $("content")).focus();
     }
-    notify(remove ? "Removed from My List" : "Added to My List");
+    notify(`${remove ? "Removed from" : "Added to"} ${myListName()}`);
   }
   function openDestinationPicker(item, anchor) {
     document.querySelector(".destination-picker")?.remove();
@@ -249,7 +250,7 @@
     picker.innerHTML = `<strong>Add to…</strong><input class="form-input" type="search" placeholder="Search lists and channels" aria-label="Search destinations"><div class="destination-options"></div><div class="destination-status" role="status"></div>`;
     document.body.appendChild(picker);
     const rect=anchor.getBoundingClientRect(); picker.style.left=`${Math.max(8,Math.min(rect.left,innerWidth-300))}px`; picker.style.top=`${Math.max(8,Math.min(rect.bottom+6,innerHeight-260))}px`;
-    const render = () => { const q=picker.querySelector("input").value.trim().toLocaleLowerCase(); const options=[{id:"my-list",name:"My List",selected:ids.some(id=>favorites.includes(id)),type:"local"},...channels.filter(channel=>channel.visible).map(channel=>({id:channel.id,name:channel.name,selected:ids.some(id=>(channel.items||[]).includes(id)),type:"channel"}))].filter(dest=>dest.name.toLocaleLowerCase().includes(q)); picker.querySelector(".destination-options").innerHTML=options.map(dest=>`<label><input type="checkbox" data-destination="${esc(dest.id)}" ${dest.selected?"checked":""}>${esc(dest.name)}${dest.type==="local"?" <small>Personal list</small>":""}</label>`).join("")||'<span class="muted">No matching destinations.</span>'; };
+    const render = () => { const q=picker.querySelector("input").value.trim().toLocaleLowerCase(); const options=[{id:"my-list",name:myListName(),selected:ids.some(id=>favorites.includes(id)),type:"local"},...channels.filter(channel=>channel.visible).map(channel=>({id:channel.id,name:channel.name,selected:ids.some(id=>(channel.items||[]).includes(id)),type:"channel"}))].filter(dest=>dest.name.toLocaleLowerCase().includes(q)); picker.querySelector(".destination-options").innerHTML=options.map(dest=>`<label><input type="checkbox" data-destination="${esc(dest.id)}" ${dest.selected?"checked":""}>${esc(dest.name)}${dest.type==="local"?" <small>Personal list</small>":""}</label>`).join("")||'<span class="muted">No matching destinations.</span>'; };
     render(); picker.querySelector("input").addEventListener("input",render);
     picker.addEventListener("change",async event=>{const input=event.target.closest("[data-destination]");if(!input)return;const id=input.dataset.destination;if(id==="my-list"){if(input.checked)favorites=[...new Set([...favorites,...ids])];else favorites=favorites.filter(value=>!ids.includes(value));writeStore("sanflix_favorites",favorites);render();return;}const channel=channels.find(value=>value.id===id);if(!channel)return;const set=new Set(channel.items||[]);ids.forEach(value=>input.checked?set.add(value):set.delete(value));try{await requestJSON(`/api/admin/channels/${encodeURIComponent(id)}/items`,{method:"PUT",body:{item_ids:[...set]}});channel.items=[...set];}catch(error){input.checked=!input.checked;picker.querySelector(".destination-status").textContent=error.message;}});
     const outside=event=>{if(!picker.contains(event.target)&&!anchor.contains(event.target)){picker.remove();document.removeEventListener("pointerdown",outside);}}; setTimeout(()=>document.addEventListener("pointerdown",outside),0);
@@ -311,6 +312,7 @@
       grid = $(name === "continue-watching" ? name : `${name}-grid`);
     section.style.display = "";
     section.classList.toggle("hidden", !visible || !items.length);
+    if (name === "favorites") section.querySelector(".row-title").textContent = names.favorites;
     grid.innerHTML = "";
     grid.classList.toggle("expanded-grid", filter !== "all");
     if (!visible) return;
@@ -581,11 +583,11 @@
   }
   function updateModalFavorite() {
     $("modal-fav").innerHTML =
-      icon(saved(modalItem) ? "check" : "plus") + "My List";
+      icon(saved(modalItem) ? "check" : "plus") + myListName();
     $("modal-fav").setAttribute("aria-pressed", String(saved(modalItem)));
     $("modal-fav").setAttribute(
       "aria-label",
-      saved(modalItem) ? "Remove from My List" : "Add to My List",
+      `${saved(modalItem) ? "Remove from" : "Add to"} ${myListName()}`,
     );
   }
   function openModal(item) {
@@ -762,15 +764,16 @@
     const tabNamesKey = "sanflix_tab_names_v1";
     let tabNames = {}; try { tabNames = JSON.parse(localStorage.getItem(tabNamesKey) || "{}"); } catch (_) {}
     const options = $("tab-settings-options");
+    const setTabLabel = (node, value) => { const label = node.querySelector("span"); if (label) label.textContent = value; else node.textContent = value; };
     tabLinks.forEach(link => {
       const key = link.dataset.filter || link.dataset.tabKey, isRoute = Boolean(link.dataset.filter), defaultName = link.textContent.trim(), links = isRoute ? [...document.querySelectorAll(`.nav-link[data-filter="${key}"]`)] : [...document.querySelectorAll(`.nav-link[data-tab-key="${key}"]`)];
-      if (tabNames[key]) links.forEach(node => { node.textContent = tabNames[key]; });
+      if (tabNames[key]) links.forEach(node => setTabLabel(node, tabNames[key]));
       const row = document.createElement("div"); row.className = "tab-setting-option";
       row.innerHTML = `<label><input type="checkbox" ${tabPrefs[key] === false ? "" : "checked"}> Show</label><input class="form-input tab-name-input" aria-label="${esc(defaultName)} tab name" maxlength="24" value="${esc(tabNames[key] || defaultName)}">`;
       const checkbox = row.querySelector("input[type=checkbox]");
       checkbox.onchange = () => { tabPrefs[key] = checkbox.checked; localStorage.setItem(tabPrefsKey, JSON.stringify(tabPrefs)); links.forEach(node => node.classList.toggle("hidden", !checkbox.checked)); };
       const nameInput = row.querySelector(".tab-name-input");
-      nameInput.oninput = () => { const name = nameInput.value.trim() || defaultName; tabNames[key] = name; localStorage.setItem(tabNamesKey, JSON.stringify(tabNames)); links.forEach(node => { node.textContent = name; }); };
+      nameInput.oninput = () => { const name = nameInput.value.trim() || defaultName; tabNames[key] = name; if (isRoute) names[key] = name; localStorage.setItem(tabNamesKey, JSON.stringify(tabNames)); links.forEach(node => setTabLabel(node, name)); if (key === "favorites") updateModalFavorite(); };
       options.appendChild(row); links.forEach(node => node.classList.toggle("hidden", tabPrefs[key] === false));
     });
     $("tab-settings-button").onclick = () => $("tab-settings-modal").classList.remove("hidden"); $("tab-settings-close").onclick = () => $("tab-settings-modal").classList.add("hidden");
