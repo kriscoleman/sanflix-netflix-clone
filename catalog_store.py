@@ -15,7 +15,7 @@ import uuid
 from contextlib import contextmanager
 
 SCHEMA_VERSION = 1
-CONTENT_TYPES = {"mixed", "movies", "series", "videos", "music", "hub"}
+CONTENT_TYPES = {"mixed", "movies", "series", "videos", "photos", "hub"}
 DEFAULT_CATEGORIES = ("Genre", "Mood", "Theme", "Collection", "Audience", "Custom")
 
 

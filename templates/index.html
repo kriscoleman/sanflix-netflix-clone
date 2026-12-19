@@ -82,8 +82,10 @@
       ><a href="#movie" class="nav-link" data-filter="movie">Movies</a
       ><a href="#music" class="nav-link" data-filter="music">Music</a
       ><a href="#video" class="nav-link" data-filter="video">Videos</a
+      ><a href="#photo" class="nav-link" data-filter="photo">Photos</a
       ><a href="#hub" class="nav-link" data-filter="hub">Collections</a>
     </nav>
+    <details class="tab-settings"><summary>Configure tabs</summary><div id="tab-settings-options"></div></details>
     <section class="hero" id="hero" aria-label="Featured in your library">
       <div class="hero-background" id="hero-bg"></div>
       <div class="hero-gradient"></div>
@@ -196,6 +198,7 @@
         <h2 class="row-title">More to explore</h2>
         <div class="card-slider" id="videos-grid"></div>
       </section>
+      <section class="content-row hidden photo-library" id="photos-section"><h2 class="row-title">Photos</h2><div id="photos-albums"></div></section>
       <section class="content-row hidden" id="collections-section">
         <h2 class="row-title">Curated collections</h2>
         <div class="card-slider" id="collections-grid"></div>
@@ -211,6 +214,10 @@
         <button class="btn-info hidden" id="empty-action">Back to home</button>
       </section>
     </main>
+    <div id="photo-gallery" class="photo-gallery hidden" role="dialog" aria-modal="true" aria-label="Photo gallery" tabindex="-1">
+      <header><strong id="gallery-caption"></strong><span id="gallery-count"></span><button id="gallery-fit" type="button">Fit</button><button id="gallery-zoom" type="button">Zoom</button><button id="gallery-fullscreen" type="button">Full screen</button><button id="gallery-close" type="button" aria-label="Close gallery">×</button></header>
+      <button class="gallery-prev" id="gallery-prev" aria-label="Previous photo">‹</button><img id="gallery-image" alt=""><button class="gallery-next" id="gallery-next" aria-label="Next photo">›</button>
+    </div>
     <footer class="footer">
       <a class="logo" href="/">SAN<span>FLIX</span></a>
       <p>Your library. Your cinema.</p>
@@ -295,6 +302,19 @@
           <p id="modal-description" class="modal-description"></p>
           <dl id="modal-facts" class="modal-facts" aria-label="Title metadata"></dl>
           <div id="modal-tags" class="modal-tags" aria-label="Tags and channels"></div>
+          <details class="file-details"><summary>Manage this file</summary>
+            <div class="inventory-tools"><select id="browse-tag-select" aria-label="Choose tag"><option value="">Choose tag</option></select><button type="button" class="btn-info" id="browse-tag-add">Add tag</button></div>
+            <div id="browse-tag-assigned" class="modal-tags"></div>
+            <div class="inventory-tools"><input class="form-input" id="browse-rename" aria-label="New filename" placeholder="New filename"/><button type="button" class="btn-info" id="browse-rename-btn">Rename file</button></div>
+            <div id="browse-manage-status" class="form-status" role="status"></div>
+          </details>
+          <details class="file-details browse-manage-tools">
+            <summary>Manage this file</summary>
+            <div class="inventory-tools"><select id="browse-tag-select" aria-label="Choose tag"><option value="">Choose tag</option></select><button type="button" class="btn-info" id="browse-tag-add">Add tag</button></div>
+            <div id="browse-tag-assigned" class="modal-tags"></div>
+            <div class="inventory-tools"><input class="form-input" id="browse-rename" aria-label="New filename" placeholder="New filename"/><button type="button" class="btn-info" id="browse-rename-btn">Rename file</button></div>
+            <div id="browse-manage-status" class="form-status" role="status"></div>
+          </details>
           <div class="modal-episodes hidden" id="modal-episodes">
             <div class="episode-heading">
               <h3>Episodes</h3>
@@ -423,7 +443,7 @@
           <form id="library-form" class="admin-form manager-form">
             <div><label for="library-name">Library name</label><input class="form-input" id="library-name" maxlength="100" required placeholder="Movies on NAS" /></div>
             <div><label for="library-path">Mounted path on server</label><input class="form-input" id="library-path" required placeholder="/media/movies" /><small>Use the path as it appears inside the SANFLIX container or host process.</small></div>
-            <div><label for="library-type">Content type</label><select id="library-type"><option value="mixed">Mixed media</option><option value="movies">Movies</option><option value="series">TV shows</option><option value="videos">General videos</option><option value="music">Music</option><option value="hub">Hub collection</option></select></div>
+            <div><label for="library-type">Content type</label><select id="library-type"><option value="mixed">Mixed media</option><option value="movies">Movies</option><option value="series">TV shows</option><option value="videos">General videos</option><option value="music">Music</option><option value="photos">Photos</option><option value="hub">Hub collection</option></select></div>
             <label class="manager-check"><input type="checkbox" id="library-writable" /> Allow explicit file and metadata changes</label>
             <label class="manager-check"><input type="checkbox" id="library-symlinks" /> Allow following symlinks outside this library</label>
             <button class="btn-play" type="submit">Add library</button>

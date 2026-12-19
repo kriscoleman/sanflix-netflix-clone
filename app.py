@@ -38,7 +38,7 @@ import metadata_service
 import security_config
 import youtube_stream
 import youtube_catalog
-from media_utils import AUDIO_EXTENSIONS, MEDIA_EXTENSIONS, atomic_json, contained_path, fingerprint, media_id, read_json
+from media_utils import AUDIO_EXTENSIONS, IMAGE_EXTENSIONS, MEDIA_EXTENSIONS, atomic_json, contained_path, fingerprint, media_id, read_json
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 MEDIA_DIR = os.path.join(BASE_DIR, 'media')
@@ -1199,6 +1199,8 @@ def stream_video(filepath):
     path = media_path(filepath)
     if not is_catalogued(filepath):
         abort(404)
+    if Path(path).suffix.lower() in IMAGE_EXTENSIONS:
+        return send_file(path, conditional=True, mimetype=mimetypes.guess_type(path)[0] or 'application/octet-stream')
     selected_audio(get_file_codecs(path))
     strategy = get_stream_strategy(path)
     if request.args.get('force_transcode') == '1':

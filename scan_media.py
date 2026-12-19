@@ -14,7 +14,7 @@ import shutil
 from pathlib import Path
 from generate_thumbnails import generate_thumbnail
 from poster_fetcher import artwork_for
-from media_utils import AUDIO_EXTENSIONS, MEDIA_EXTENSIONS, VIDEO_EXTENSIONS, atomic_json, contained_path, file_lock
+from media_utils import AUDIO_EXTENSIONS, IMAGE_EXTENSIONS, MEDIA_EXTENSIONS, VIDEO_EXTENSIONS, atomic_json, contained_path, file_lock
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 MEDIA_DIR = os.path.join(BASE_DIR, "media")
@@ -106,7 +106,7 @@ def get_metadata(filepath, *, strict=False):
 
 def detect_category(filepath, media_root=None, content_type="mixed"):
     """Detect content category from a configured library type or folder structure."""
-    explicit = {"movies": "movie", "series": "series", "music": "music", "hub": "hub", "videos": "video"}
+    explicit = {"movies": "movie", "series": "series", "music": "music", "photo": "photo", "photos": "photo", "hub": "hub", "videos": "video"}
     if content_type in explicit:
         return explicit[content_type]
     if Path(filepath).suffix.lower() in AUDIO_EXTENSIONS:
@@ -204,6 +204,14 @@ def _stream_tracks(metadata, codec_type):
 def scan_file(filepath, media_root, content_type="mixed", *, series_root=False, include_artwork=True,
               strict_probe=False):
     """Extract one catalog record while preserving the source file byte-for-byte."""
+    if Path(filepath).suffix.lower() in IMAGE_EXTENSIONS:
+        relative = os.path.relpath(filepath, media_root).replace("\\", "/")
+        filename = os.path.basename(filepath)
+        size = os.path.getsize(filepath)
+        return {"id": generate_id(relative), "title": clean_title(filename), "filename": filename,
+                "duration": "Unknown", "duration_seconds": 0, "resolution": "Photo", "bitrate": "Unknown",
+                "codec": Path(filepath).suffix[1:].upper(), "size": format_size(size), "size_bytes": size,
+                "thumbnail": None, "category": "photo", "media_type": "image", "relative_path": relative}
     metadata = get_metadata(filepath, strict=strict_probe)
     streams = metadata.get("streams", []) if metadata else []
     if not metadata or not any(stream.get("codec_type") in {"video", "audio"} for stream in streams):
