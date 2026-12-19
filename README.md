@@ -16,7 +16,7 @@ Run this from the repository root.
 bun run dev
 ```
 
-The launcher installs the locked frontend dependencies, builds Astro, sets up the Python environment, creates `sanflix.env` on first run, scans the managed media folders, and opens Sanflix. [Default local address](http://localhost:5000)
+The launcher installs the locked dependencies, builds Astro, and starts Flask. Use the URL printed in the terminal for both the UI and API. It defaults to `http://127.0.0.1:5100` and uses the next available port if needed.
 
 To watch from another device on your network, start with `bun run dev --lan`. Open the server's LAN address and sign in with the viewing password in `sanflix.env`.
 

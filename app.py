@@ -1480,8 +1480,9 @@ hubroom.init_app(app, SimpleNamespace(
     database_path=lambda: os.environ.get('SANFLIX_HUB_DB') or os.path.join(BASE_DIR, 'database', 'hubroom.sqlite3'),
     https=lambda: request_is_https()))
 
-def announce():
-    print(f'FLIXX - http://localhost:{listen_port()}')
+def announce(*, show_local_url=True):
+    if show_local_url:
+        print(f'FLIXX - http://localhost:{listen_port()}')
     urls = network_urls()
     if urls:
         print('Other devices on the same Wi-Fi/network can open:')
