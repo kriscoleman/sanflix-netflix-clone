@@ -35,7 +35,7 @@
     toastTimer;
   const browseReturnKey = "sanflix_browse_return_v1";
   let pendingBrowseRestore = null;
-  let galleryItems = [], galleryIndex = 0, galleryScale = 1, galleryX = 0, galleryY = 0, galleryTimer = null;
+  let galleryItems = [], galleryIndex = 0, galleryScale = 1, galleryX = 0, galleryY = 0, galleryTimer = null, galleryActualSize = false, galleryPointer = {x:innerWidth/2,y:innerHeight/2};
   const names = {
     all: "Your next great watch",
     movie: "Movies",
@@ -303,10 +303,11 @@
     const folder = String(item.relative_path || item.filename || "").split("/").slice(0, -1).join("/");
     return media.filter(photo => isPhoto(photo) && photo.library_id === item.library_id && String(photo.relative_path || photo.filename || "").split("/").slice(0, -1).join("/") === folder).sort((a,b) => String(a.filename).localeCompare(String(b.filename)));
   }
-  function resetPhotoTransform() { galleryScale = 1; galleryX = 0; galleryY = 0; }
+  function resetPhotoTransform() { galleryScale = 1; galleryX = 0; galleryY = 0; galleryActualSize = false; }
+  function zoomPhotoTo(scale, x=galleryPointer.x, y=galleryPointer.y) { const next=Math.max(1,Math.min(8,scale)); if(next===galleryScale)return; const cx=innerWidth/2, cy=innerHeight/2, imageX=(x-cx-galleryX)/galleryScale, imageY=(y-cy-galleryY)/galleryScale; galleryX=x-cx-imageX*next; galleryY=y-cy-imageY*next; galleryScale=next; galleryActualSize=true; renderGallery(); }
   function closeGallery() { $("photo-gallery").classList.add("hidden"); clearInterval(galleryTimer); galleryTimer = null; $("gallery-autoplay").textContent = "Play slideshow"; }
   function openGallery(items, id) { galleryItems = items; galleryIndex = Math.max(0, items.findIndex(item => item.id === id)); resetPhotoTransform(); $("photo-gallery").classList.remove("hidden"); $("photo-gallery").focus(); renderGallery(); }
-  function renderGallery() { const item = galleryItems[galleryIndex]; if (!item) return; const image = $("gallery-image"); image.src = Sanflix.streamURL(item.file); image.style.transform = `translate(${galleryX}px, ${galleryY}px) scale(${galleryScale})`; image.classList.toggle("zoomed", galleryScale > 1); $("gallery-caption").textContent = item.title || item.filename; $("gallery-count").textContent = `${galleryIndex + 1} / ${galleryItems.length}`; }
+  function renderGallery() { const item = galleryItems[galleryIndex]; if (!item) return; const image = $("gallery-image"); image.src = Sanflix.streamURL(item.file); image.style.transform = `translate(${galleryX}px, ${galleryY}px) scale(${galleryScale})`; image.classList.toggle("zoomed", galleryScale > 1); image.classList.toggle("actual-size", galleryActualSize); $("gallery-caption").textContent = item.title || item.filename; $("gallery-count").textContent = `${galleryIndex + 1} / ${galleryItems.length}`; }
   function moveGallery(delta) { if (!galleryItems.length) return; galleryIndex = (galleryIndex + delta + galleryItems.length) % galleryItems.length; resetPhotoTransform(); renderGallery(); }
   function row(name, items, visible, continuing = false) {
     const section = $(`${name}-section`),
@@ -780,17 +781,20 @@
     $("tab-settings-button").onclick = () => $("tab-settings-modal").classList.remove("hidden"); $("tab-settings-close").onclick = () => $("tab-settings-modal").classList.add("hidden");
     $("tab-settings-modal").addEventListener("click", event => { if (event.target === $("tab-settings-modal")) $("tab-settings-modal").classList.add("hidden"); });
     $("gallery-prev").onclick = () => moveGallery(-1); $("gallery-next").onclick = () => moveGallery(1); $("gallery-close").onclick = closeGallery;
-    $("gallery-fit").onclick = () => { resetPhotoTransform(); renderGallery(); }; $("gallery-zoom").onclick = () => { galleryScale = galleryScale > 1 ? 1 : 2; renderGallery(); };
+    $("gallery-fit").onclick = () => { resetPhotoTransform(); renderGallery(); };
+    $("gallery-actual").onclick = () => { galleryScale=1; galleryX=0; galleryY=0; galleryActualSize=true; renderGallery(); };
+    $("gallery-zoom-in").onclick = () => zoomPhotoTo(galleryScale*1.25);
+    $("gallery-zoom-out").onclick = () => zoomPhotoTo(galleryScale/1.25);
     $("gallery-autoplay").onclick = () => { if (galleryTimer) { clearInterval(galleryTimer); galleryTimer = null; $("gallery-autoplay").textContent = "Play slideshow"; } else { $("gallery-autoplay").textContent = "Pause slideshow"; galleryTimer = setInterval(() => moveGallery(1), 3500); } };
     $("gallery-fullscreen").onclick = async () => { try { if (!document.fullscreenElement) await $("photo-gallery").requestFullscreen(); else await document.exitFullscreen(); } catch (_) {} };
-    $("gallery-image").addEventListener("click", () => { galleryScale = galleryScale > 1 ? 1 : 2; renderGallery(); });
-    $("photo-gallery").addEventListener("wheel", event => { if (event.deltaY) { event.preventDefault(); galleryScale = Math.max(1, Math.min(5, galleryScale + (event.deltaY < 0 ? .2 : -.2))); renderGallery(); } }, {passive:false});
+    $("photo-gallery").addEventListener("pointermove", event => { galleryPointer={x:event.clientX,y:event.clientY}; });
+    $("photo-gallery").addEventListener("wheel", event => { if (event.deltaY) { event.preventDefault(); zoomPhotoTo(galleryScale*(event.deltaY<0?1.15:1/1.15),event.clientX,event.clientY); } }, {passive:false});
     const pointers = new Map(); let dragPoint = null, pinchDistance = 0;
     const photoImage = $("gallery-image");
     photoImage.addEventListener("pointerdown", event => { photoImage.setPointerCapture(event.pointerId); pointers.set(event.pointerId, {x:event.clientX,y:event.clientY}); if (pointers.size === 1) dragPoint = {x:event.clientX,y:event.clientY,baseX:galleryX,baseY:galleryY}; else if (pointers.size === 2) { const pts=[...pointers.values()]; pinchDistance=Math.hypot(pts[0].x-pts[1].x,pts[0].y-pts[1].y); } });
     photoImage.addEventListener("pointermove", event => { if (!pointers.has(event.pointerId)) return; pointers.set(event.pointerId,{x:event.clientX,y:event.clientY}); if (pointers.size === 2) { const pts=[...pointers.values()], distance=Math.hypot(pts[0].x-pts[1].x,pts[0].y-pts[1].y); if (pinchDistance) galleryScale=Math.max(1,Math.min(5,galleryScale*distance/pinchDistance)); pinchDistance=distance; renderGallery(); } else if (galleryScale>1 && dragPoint) { galleryX=dragPoint.baseX+event.clientX-dragPoint.x; galleryY=dragPoint.baseY+event.clientY-dragPoint.y; renderGallery(); } });
     const releasePointer = event => { pointers.delete(event.pointerId); if (!pointers.size) dragPoint=null; pinchDistance=0; }; photoImage.addEventListener("pointerup",releasePointer); photoImage.addEventListener("pointercancel",releasePointer);
-    document.addEventListener("keydown", event => { if ($("photo-gallery").classList.contains("hidden")) return; if (event.key === "Escape") closeGallery(); else if (["ArrowRight", " "].includes(event.key)) { event.preventDefault(); moveGallery(1); } else if (event.key === "ArrowLeft") moveGallery(-1); else if (event.key === "+" || event.key === "=") { galleryScale=Math.min(5,galleryScale+.5); renderGallery(); } else if (event.key === "-") { galleryScale=Math.max(1,galleryScale-.5); renderGallery(); } });
+    document.addEventListener("keydown", event => { if ($("photo-gallery").classList.contains("hidden")) return; if (event.key === "Escape") closeGallery(); else if (["ArrowRight", " "].includes(event.key)) { event.preventDefault(); moveGallery(1); } else if (event.key === "ArrowLeft") moveGallery(-1); else if (event.key === "+" || event.key === "=") zoomPhotoTo(galleryScale*1.25); else if (event.key === "-") zoomPhotoTo(galleryScale/1.25); });
     showNetworkLink();
     filter = String(window.location.hash || "").slice(1);
     if (!names[filter]) filter = "all";
