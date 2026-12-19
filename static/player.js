@@ -496,15 +496,35 @@
                 }
             }
             function renderPlayerTags() {
-                const assigned = new Set((mediaData.tags || []).map(tag => tag.id));
-                document.getElementById('player-tags').innerHTML = (playerTags || []).map(tag => `<button type="button" class="tag-chip-toggle${assigned.has(tag.id) ? ' selected' : ''}" data-player-tag="${escapeHTML(tag.id)}" aria-pressed="${assigned.has(tag.id)}">${escapeHTML(tag.name)}</button>`).join('') || '<span>No tags created yet.</span>';
+                document.getElementById('player-tags').innerHTML = (mediaData.tags || []).map(tag => `<span class="label-chip">${escapeHTML(tag.name)}<button type="button" data-player-remove="${escapeHTML(tag.id)}" aria-label="Remove ${escapeHTML(tag.name)}">×</button></span>`).join('') || '<span class="muted">No labels</span>';
+            }
+            async function addPlayerLabel(id, name) {
+                const status = document.getElementById('player-manage-status');
+                try {
+                    let tag = playerTags.find(candidate => candidate.id === id);
+                    if (!tag && name) { tag = await requestJSON('/api/admin/tags', {method:'POST', body:{name, category:'Custom', color:'#8b7cff'}}); playerTags.push(tag); }
+                    if (!tag) return;
+                    await requestJSON('/api/admin/tags/assign', {method:'POST', body:{item_id:mediaId, tag_ids:[tag.id], mode:'add'}});
+                    mediaData.tags = [...(mediaData.tags || []), tag]; document.getElementById('player-tag-input').value = ''; document.getElementById('player-tag-suggestions').classList.add('hidden'); renderPlayerTags();
+                } catch (error) { status.textContent = error.message; }
+            }
+            function updatePlayerSuggestions() {
+                const input = document.getElementById('player-tag-input'), value = input.value.trim().toLocaleLowerCase();
+                const matches = (playerTags || []).filter(tag => tag.name.toLocaleLowerCase().includes(value) && !(mediaData.tags || []).some(assigned => assigned.id === tag.id)).slice(0,8);
+                const exact = (playerTags || []).some(tag => tag.name.toLocaleLowerCase() === value);
+                const options = matches.map(tag => `<button type="button" data-player-add="${escapeHTML(tag.id)}">${escapeHTML(tag.name)} <small>${escapeHTML(tag.category)}</small></button>`);
+                if (value && !exact) options.push(`<button type="button" data-player-create="1">Create “${escapeHTML(input.value.trim())}”</button>`);
+                const box = document.getElementById('player-tag-suggestions'); box.innerHTML = options.join(''); box.classList.toggle('hidden', !options.length);
             }
             document.getElementById('player-tags').addEventListener('click', async event => {
-                const button = event.target.closest('[data-player-tag]'); if (!button) return;
-                const id = button.dataset.playerTag, selected = (mediaData.tags || []).some(tag => tag.id === id), mode = selected ? 'remove' : 'add';
-                try { await requestJSON('/api/admin/tags/assign', {method:'POST', body:{item_id:mediaId, tag_ids:[id], mode}}); mediaData.tags = selected ? (mediaData.tags || []).filter(tag => tag.id !== id) : [...(mediaData.tags || []), playerTags.find(tag => tag.id === id)]; renderPlayerTags(); }
+                const button = event.target.closest('[data-player-remove]'); if (!button) return;
+                try { await requestJSON('/api/admin/tags/assign', {method:'POST', body:{item_id:mediaId, tag_ids:[button.dataset.playerRemove], mode:'remove'}}); mediaData.tags = (mediaData.tags || []).filter(tag => tag.id !== button.dataset.playerRemove); renderPlayerTags(); }
                 catch (error) { document.getElementById('player-manage-status').textContent = error.message; }
             });
+            document.getElementById('player-tag-input').addEventListener('input', updatePlayerSuggestions);
+            document.getElementById('player-tag-input').addEventListener('keydown', event => { if (event.key !== 'Enter') return; event.preventDefault(); const first = document.querySelector('#player-tag-suggestions [data-player-add]'); const value = event.currentTarget.value.trim(); if (first) addPlayerLabel(first.dataset.playerAdd); else if (value) { const exact = playerTags.find(tag => tag.name.toLocaleLowerCase() === value.toLocaleLowerCase()); addPlayerLabel(exact?.id, exact ? null : value); } });
+            document.getElementById('player-tag-add').addEventListener('click', () => { const value = document.getElementById('player-tag-input').value.trim(); if (!value) return; const exact = playerTags.find(tag => tag.name.toLocaleLowerCase() === value.toLocaleLowerCase()); addPlayerLabel(exact?.id, exact ? null : value); });
+            document.getElementById('player-tag-suggestions').addEventListener('click', event => { const add = event.target.closest('[data-player-add]'); if (add) addPlayerLabel(add.dataset.playerAdd); else if (event.target.closest('[data-player-create]')) addPlayerLabel(null, document.getElementById('player-tag-input').value.trim()); });
             document.getElementById('player-rename-btn').addEventListener('click', async () => {
                 try { await requestJSON(`/api/admin/media/${encodeURIComponent(mediaId)}/rename`, {method:'POST', body:{filename:document.getElementById('player-rename').value}}); document.getElementById('player-manage-status').textContent = 'File renamed.'; mediaData.filename = document.getElementById('player-rename').value; }
                 catch (error) { document.getElementById('player-manage-status').textContent = error.message; }
