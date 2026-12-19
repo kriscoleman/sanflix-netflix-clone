@@ -69,3 +69,17 @@ class ModernUiTests(unittest.TestCase):
             self.assertIn("1 min · 2 MB", html)
             self.assertIn('id="share-video"', html)
             self.assertNotIn('id="share-download"', html)
+
+    def test_previews_require_library_access_and_can_be_played_by_range(self):
+        with patch.dict(app.app.config, LOCAL_BYPASS=False):
+            self.assertEqual(self.client.get("/preview/example").status_code, 401)
+        with (
+            patch.object(app, "find_item", return_value={"file": "movies/Clip.mp4", "duration_seconds": 90}),
+            patch.object(app, "media_path", return_value="/library/movies/Clip.mp4"),
+            patch.object(app.media_preview, "video_preview", return_value=b"mp4-preview") as encode,
+        ):
+            with self.client.get("/preview/example", headers={"Range": "bytes=0-2"}) as response:
+                self.assertEqual(response.status_code, 206)
+                self.assertEqual(response.mimetype, "video/mp4")
+                self.assertEqual(response.data, b"mp4")
+            encode.assert_called_once_with("/library/movies/Clip.mp4", 90)

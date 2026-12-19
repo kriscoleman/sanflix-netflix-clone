@@ -10,16 +10,15 @@ Sanflix streams movies, series, music, and photos from your own library. Browse 
 
 Install Bun, Python 3.10 or newer, and FFmpeg with FFprobe on your path. [Bun installation](https://bun.sh/) · [Python downloads](https://www.python.org/downloads/) · [FFmpeg downloads](https://ffmpeg.org/download.html)
 
-Run these commands from the repository root.
+Run this from the repository root.
 
 ```sh
-bun install --cwd frontend --frozen-lockfile
-bun run dev:ui
+bun run dev
 ```
 
-The launcher builds the Astro interface, sets up the Python environment, creates `sanflix.env` on first run, scans the managed media folders, and opens the app at [http://localhost:5000](http://localhost:5000) or the next available port.
+The launcher installs the locked frontend dependencies, builds Astro, sets up the Python environment, creates `sanflix.env` on first run, scans the managed media folders, and opens Sanflix. [Default local address](http://localhost:5000)
 
-To watch from another device on your network, start with `bun run dev:ui --lan`. Open the server's LAN address and sign in with the viewing password in `sanflix.env`.
+To watch from another device on your network, start with `bun run dev --lan`. Open the server's LAN address and sign in with the viewing password in `sanflix.env`.
 
 Choose **Classic interface** in the library menu to switch in your browser. **Try the new Sanflix** in the classic footer switches back. Browser choices take precedence over the server default.
 
@@ -36,12 +35,14 @@ To index a folder already mounted on the server, open **Library menu → Manage 
 ## Playback and sharing
 
 - **Browse and resume.** Use search or filter by library, channel, and tag. Continue Watching, My List, and watch history are stored in your browser.
+- **Preview and shuffle.** Featured titles and channels play a short, muted preview. On desktop, rest the pointer over a card for a preview. Toggle **Autoplay previews** in the library menu, or use **Shuffle** to pick a video from the current tab, channel, or search.
 - **Watch on demand.** Play compatible files directly, select an audio track, and use the player’s HLS control to prepare a stream for reuse. Series include season selection and next-episode playback. [Playback details](docs/PLAYBACK-SYNC.md)
+- **Keep watching while browsing.** Use the picture-in-picture button in a supported browser. Selecting a library title returns to the full player.
 - **Share a title.** Open a title’s details to create a private link with an expiry and separate playback and download permissions. Revoke links under **Shared links**. Set `SANFLIX_SHARE_CREATORS=viewers` in `sanflix.env` if viewers should be able to create links.
 - **Use Hub.** Play media from your device or send it directly to other Hub users over WebRTC.
 - **Watch YouTube.** Search videos, channels, and playlists, save videos to revisit, and choose a streaming quality.
 
-Press `/` to search the library. In the player, use Space to play or pause, the arrow keys to seek or change volume, and `F` for fullscreen. Double-tap either side of the player on a touch screen to skip ten seconds.
+Press `/` to search the library. In the player, use Space to play or pause, the arrow keys to seek or change volume, and `F` for fullscreen. Press `[` or `]` for the previous or next video in the current results, or `R` for another random video during shuffle playback. Double-tap either side of the player on a touch screen to skip ten seconds.
 
 ## Docker
 
@@ -60,7 +61,8 @@ Docker defaults to the Astro interface. Set `SANFLIX_UI=classic` in `sanflix.env
 
 | Path | Purpose |
 | --- | --- |
-| `frontend/` | Astro pages and components, Tailwind styles, Heroicons, and the Bun lockfile |
+| `package.json`, `bun.lock`, `astro.config.mjs` | Frontend dependencies, lockfile, and build configuration |
+| `frontend/` | Astro pages and components, Tailwind styles, and Heroicons |
 | `app.py`, `modern_ui.py`, `serve.py` | Flask routes, frontend delivery, and the Waitress entry point |
 | `static/`, `templates/` | Shared browser controllers and the classic interface |
 | `catalog_store.py`, `scan_media.py`, `hls_manager.py` | Catalog persistence, media scanning, and HLS preparation |

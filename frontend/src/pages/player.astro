@@ -6,6 +6,7 @@ import Credit from "../components/Credit.astro";
 import "../styles/player.css";
 ---
 <Shell title="Now playing — Sanflix" bodyClass="player-page controls-visible">
+  <div id="watch-screen">
   <main class="player-wrapper" id="player-wrapper" aria-label="Now playing">
     <video id="video" preload="metadata" playsinline></video>
   </main>
@@ -39,7 +40,9 @@ import "../styles/player.css";
       </div>
       <div class="controls-buttons">
         <div class="controls-left">
+          <button class="ctrl-btn hidden" id="btn-previous-video" type="button" aria-label="Previous video" title="Previous video ([)" aria-keyshortcuts="["><Icon name="backward-solid" /></button>
           <button class="ctrl-btn primary-control" id="btn-playpause" type="button" aria-label="Play or pause"><svg id="icon-play" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M6 4v16l14-8z" /></svg></button>
+          <button class="ctrl-btn hidden" id="btn-next-video" type="button" aria-label="Next video" title="Next video (])" aria-keyshortcuts="]"><Icon name="forward-solid" /></button>
           <button class="ctrl-btn seek-control" id="btn-rewind" type="button" aria-label="Rewind 10 seconds"><Icon name="arrow-uturn-left" /><small>10</small></button>
           <button class="ctrl-btn seek-control" id="btn-forward" type="button" aria-label="Forward 10 seconds"><Icon name="arrow-uturn-right" /><small>10</small></button>
           <button class="ctrl-btn" id="btn-volume" type="button" aria-label="Mute or unmute"><svg id="icon-volume" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M3 9h4l5-4v14l-5-4H3zM16 8a6 6 0 0 1 0 8m3-11a10 10 0 0 1 0 14" /></svg></button>
@@ -53,6 +56,8 @@ import "../styles/player.css";
           <button class="ctrl-btn hidden" id="btn-next" type="button" aria-label="Next episode"><Icon name="forward" /></button>
           <button class="ctrl-btn" id="btn-hls" type="button" aria-label="Prepared playback (HLS)" title="Prepared playback"><span class="hls-icon-label">HLS</span></button>
           <button class="ctrl-btn" id="btn-metadata" type="button" aria-label="Video info"><Icon name="information-circle" /></button>
+          <button class="ctrl-btn hidden" id="btn-player-shuffle" type="button" aria-label="Play another random video" title="Play another random video (R)" aria-keyshortcuts="R"><Icon name="arrows-right-left" /></button>
+          <button class="ctrl-btn hidden" id="btn-pip" type="button" aria-label="Picture-in-picture and browse" title="Picture-in-picture and browse"><Icon name="square-2-stack" /></button>
           <button class="ctrl-btn" id="btn-fullscreen" type="button" aria-label="Fullscreen"><svg id="icon-fullscreen" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M9 3H3v6m12-6h6v6M3 15v6h6m12-6v6h-6" /></svg></button>
         </div>
       </div>
@@ -95,7 +100,14 @@ import "../styles/player.css";
     <div><span id="up-next-label"></span><strong id="up-next-title"></strong></div>
     <button id="up-next-play" class="btn-play" type="button">Play next</button><button id="up-next-cancel" class="btn-info" type="button">Stay here</button>
   </div>
+  </div>
+  <div id="pip-library" hidden>
+    <iframe id="pip-browse-frame" title="Browse the library while video plays" allowfullscreen></iframe>
+    <button class="btn-info" id="pip-return" type="button"><Icon name="arrows-pointing-out" /> Return to player</button>
+  </div>
   <script is:inline src="/static/vendor/hls.min.js"></script>
   <script is:inline src="/static/common.js"></script>
+  <script is:inline src="/static/playback-queue.js"></script>
+  <script is:inline src="/static/player-pip.js"></script>
   <script is:inline id="player-config" data-media-id="{{ media_id }}" data-return-to="{{ return_to }}" src="/static/player.js"></script>
 </Shell>

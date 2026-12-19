@@ -14,6 +14,9 @@
   } = Sanflix;
   const $ = (id) => document.getElementById(id);
   const modern = document.body.classList.contains("modern-ui");
+  const queue = window.SanflixQueue;
+  let browseQueue = [], previews, featuredChannel, lastSpotlight;
+  let mediaById = new Map();
   let media = [],
     titles = [],
     favorites = [],
@@ -89,7 +92,11 @@
     return p?.percent > 2 && p?.percent < 95 ? "Resume" : "Play";
   }
   function myListName() { try { return JSON.parse(localStorage.getItem("sanflix_tab_names_v1") || "{}").favorites || "My List"; } catch (_) { return "My List"; } }
-  function play(item) {
+  function play(item, items = browseQueue, shuffled = false) {
+    if (queue && isPhoto(item)) {
+      openGallery(photoAlbum(item), item.id);
+      return;
+    }
     const returnTo = `${window.location.pathname}${window.location.search}${window.location.hash}`;
     const browseState = {
       url: returnTo,
@@ -105,7 +112,17 @@
       savedAt: Date.now(),
     };
     try { sessionStorage.setItem(browseReturnKey, JSON.stringify(browseState)); } catch (_) {}
-    window.location.href = `/player/${encodeURIComponent(playable(item).id)}?return_to=${encodeURIComponent(returnTo)}`;
+    const inScope = items.filter(entry => episodes(item).some(episode => episode.id === entry.id));
+    const selected = playable(inScope.length ? { episodes: inScope } : item);
+    const key = queue?.remember(inScope.length ? items : [selected, ...items], shuffled);
+    if (queue) {
+      previews?.suspend(true);
+      try {
+        if (window.parent !== window && window.parent.SanflixPip?.select(window, selected.id, key, returnTo)) return;
+      } catch (_) { /* An unrelated frame can still navigate to its own player. */ }
+    }
+    const queryString = `return_to=${encodeURIComponent(returnTo)}${key ? `&queue=${encodeURIComponent(key)}` : ""}`;
+    window.location.href = `/player/${encodeURIComponent(selected.id)}?${queryString}`;
   }
   function savedBrowseState() {
     try {
@@ -237,7 +254,7 @@
     writeStore("sanflix_favorites", favorites);
     const cardId = document.activeElement?.closest(".media-card")?.dataset.id;
     render();
-    renderHero();
+    if (!queue) renderHero();
     if (modalItem) updateModalFavorite();
     if (cardId && !modalItem) {
       const replacement = document.querySelector(
@@ -287,7 +304,7 @@
     if (item.poster) return { src: item.poster, fit: true };
     return { src: item.thumbnail, fit: false };
   }
-  function createCard(item, continuing = false) {
+  function createCard(item, continuing = false, items) {
     const card = document.createElement("article");
     card.className = "media-card";
     card.dataset.id = item.id;
@@ -309,13 +326,15 @@
     const art = cardArt(item);
     const tagMarkup = (item.tags || []).slice(0, 3).map((tag) => `<span class="card-tag" style="--tag-color:${esc(tag.color || "#8b7cff")}">${esc(tag.name)}</span>`).join("");
     card.innerHTML = `<div class="card-thumbnail${art.fit ? " poster-fit" : ""}"${art.fit ? ` style="--art:url('${pathURL("/", art.src)}')"` : ""}><button class="card-open" aria-label="More info about ${esc(title)}"><span class="placeholder-thumb">${item.media_type === "audio" ? "♫" : "S"}</span>${art.src ? `<img src="${pathURL("/", art.src)}" alt="" loading="lazy" decoding="async">` : ""}<span class="card-shade"></span><span class="card-image-title">${esc(title)}</span></button>${qualityLabel(item) ? `<span class="card-quality">${qualityLabel(item)}</span>` : ""}${continuing ? `<div class="card-progress" aria-label="${Math.round(pct)}% watched"><div style="width:${pct}%"></div></div>` : ""}</div><div class="card-info"><div class="card-copy"><button class="card-title" title="${esc(title)}">${esc(title)}</button><p class="card-meta">${esc(subtitle)}</p>${tagMarkup ? `<div class="card-tags">${tagMarkup}</div>` : ""}</div><div class="card-actions"><button class="card-play-btn" aria-label="${playLabel(item)} ${esc(title)}">${icon("play")}</button><button class="card-fav ${saved(item) ? "active" : ""}" aria-label="${saved(item) ? "Remove from" : "Add to"} My List: ${esc(title)}" aria-pressed="${saved(item)}">${icon(saved(item) ? "check" : "plus")}</button></div></div>`;
-    card.querySelector(".card-open").addEventListener("click", () => isPhoto(item) ? openGallery(photoAlbum(item), item.id) : openModal(item));
+    const open = card.querySelector(".card-open");
+    previews?.card(open, playable(item));
+    open.addEventListener("click", () => isPhoto(item) ? openGallery(photoAlbum(item), item.id) : openModal(item, items));
     card
       .querySelector(".card-title")
-      .addEventListener("click", () => openModal(item));
+      .addEventListener("click", () => openModal(item, items));
     card
       .querySelector(".card-play-btn")
-      .addEventListener("click", () => play(item));
+      .addEventListener("click", () => play(item, items));
     card
       .querySelector(".card-fav")
       .addEventListener("click", (event) => modern ? toggleFavorite(item) : openDestinationPicker(item, event.currentTarget));
@@ -447,6 +466,19 @@
     $("tag-match").value = tagMatch;
     renderActiveTagFilters();
   }
+  function channelTitles(channel) {
+    return (channel.items || []).map(id => mediaById.get(id)).filter(Boolean);
+  }
+
+  function spotlightChannel(channel) {
+    filter = "channels";
+    selectedChannel = channel.id;
+    window.history.replaceState(null, "", "#channels");
+    populateDiscoveryFilters();
+    render();
+    window.scrollTo({ top: 0, behavior: "instant" });
+  }
+
   function render() {
     const searching = query.length > 0 || facetActive(),
       home = filter === "all" && !searching;
@@ -454,7 +486,16 @@
       "browse-mode",
       !home || failed || !titles.length,
     );
-    $("hero").classList.toggle("hidden", !home || failed || (modern ? Boolean(media.length && !featured.length) : !titles.length));
+    const channelView = modern && !query && !selectedLibrary && !selectedTags.length &&
+      (filter === "channels" || (filter === "all" && selectedChannel));
+    const channel = channelView && channels.find(entry => entry.visible && (!selectedChannel || entry.id === selectedChannel)
+      && channelTitles(entry).some(queue.isVideo));
+    if (modern && channel !== featuredChannel) {
+      featuredChannel = channel;
+      heroIndex = 0;
+    }
+    $("hero").classList.toggle("hidden", failed || !(home || channel) ||
+      (modern ? Boolean(home && media.length && !featured.length) : !titles.length));
     if (modern) {
       document.body.classList.toggle("home-catalog", home);
       for (const id of ["hero-manage", "hero-connect"]) $(id).classList.toggle("hidden", Boolean(media.length));
@@ -467,7 +508,7 @@
       home || failed || !titles.length,
     );
     $("browse-title").textContent = searching
-      ? (query ? `Results for “${query}”` : "Filtered library")
+      ? (query ? `Results for “${query}”` : (modern && channel?.name) || "Filtered library")
       : names[filter];
     if ($("browse-eyebrow")) $("browse-eyebrow").textContent = searching
       ? "FIND SOMETHING GREAT"
@@ -514,11 +555,11 @@
     $("photos-section").classList.toggle("hidden", !photos.length || (modern && searching) || (filter !== "all" && filter !== "photo"));
     const channelHost = $("channels-page"); channelHost.innerHTML = "";
     channels.filter(channel => channel.visible).forEach(channel => {
-      const items = (channel.items || []).map(id => media.find(item => item.id === id)).filter(Boolean);
+      const items = channelTitles(channel);
       if (!items.length) return;
       const section = document.createElement("section"); section.className = "channel-preview";
       section.innerHTML = `<header><h3>${esc(channel.name)}</h3><p>${esc(channel.description || "")}</p></header><div class="channel-preview-row"></div>`;
-      items.forEach(item => section.querySelector(".channel-preview-row").appendChild(createCard(item)));
+      items.forEach(item => section.querySelector(".channel-preview-row").appendChild(createCard(item, false, modern ? queue.ordered(items) : undefined)));
       channelHost.appendChild(section);
     });
     $("channels-section").classList.toggle("hidden", !channels.length || (modern && searching) || (filter !== "all" && filter !== "channels"));
@@ -535,13 +576,28 @@
         ? list
         : filter === "all"
           ? modern && searching ? [...titles, ...photos] : titles
-          : filter === "photo" ? media.filter(isPhoto) : filter === "channels" ? channels.flatMap(channel => (channel.items || []).map(id => media.find(item => item.id === id)).filter(Boolean)) : titles.filter((m) => m.category === filter);
+          : filter === "photo" ? photos : filter === "channels" ? channels.flatMap(channelTitles) : titles.filter((m) => m.category === filter);
+    if (queue && selectedChannel) {
+      const selected = channels.find(entry => entry.visible && entry.id === selectedChannel);
+      const allowed = new Set(visible.flatMap(episodes).map(item => item.id));
+      if (selected) visible = channelTitles(selected).filter(item => allowed.has(item.id));
+    }
     if (searching) {
       visible = visible.filter(matchesDiscovery);
       $("search-grid").innerHTML = "";
       sorted(visible).forEach((item) =>
         $("search-grid").appendChild(createCard(item)),
       );
+    }
+    if (queue) {
+      const homeOrder = ["movie", "series", "music", "video", "hub"];
+      const orderedTitles = home
+        ? [...visible].sort((a, b) => homeOrder.indexOf(a.category) - homeOrder.indexOf(b.category))
+        : sorted(visible);
+      const results = orderedTitles.flatMap(item => episodes(item).filter(entry => !searching || episodeMatchesFilters(entry)));
+      browseQueue = queue.ordered(results);
+      $("browse-shuffle").classList.toggle("hidden", !browseQueue.some(queue.isVideo));
+      renderHero();
     }
     $("browse-count").textContent =
       `${visible.length} ${modern && searching ? (visible.length === 1 ? "result" : "results") : (visible.length === 1 ? "title" : "titles")}${home && !modern ? " in your collection" : ""}`;
@@ -594,6 +650,10 @@
     filter = names[next] ? next : "all";
     query = "";
     $("search-input").value = "";
+    if (queue && filter !== "channels" && selectedChannel) {
+      selectedChannel = "";
+      populateDiscoveryFilters();
+    }
     setSearch(false);
     render();
     window.scrollTo?.({ top: 0, behavior: "instant" });
@@ -606,16 +666,19 @@
     if (open && focus) $("search-input").focus();
   }
   function renderHero() {
-    const item = featured[heroIndex];
+    const items = featuredChannel ? channelTitles(featuredChannel).filter(queue.isVideo) : featured;
+    const item = items[heroIndex];
+    previews?.feature(item && playable(item));
     if (!item) {
       if (modern) {
+        lastSpotlight = null;
         $("hero").classList.remove("has-feature");
         $("hero-bg").style.backgroundImage = "";
         $("hero-title").textContent = media.length ? "Library" : "Your library is empty";
         $("hero-kicker").classList.add("hidden");
         $("hero-meta").replaceChildren();
         $("hero-description").textContent = media.length ? "" : "Add a file or connect a folder on this server.";
-        for (const id of ["hero-play", "hero-info", "hero-pagination"]) $(id).classList.add("hidden");
+        for (const id of ["hero-play", "hero-info", "hero-pagination", "hero-channel"]) $(id).classList.add("hidden");
       }
       return;
     }
@@ -623,27 +686,33 @@
       $("hero").classList.add("has-feature");
       $("hero-kicker").classList.remove("hidden");
       $("hero-play").classList.remove("hidden");
-      $("hero-info").classList.remove("hidden");
-      const copy = $("hero-title").parentElement;
-      copy.getAnimations?.().forEach(animation => animation.cancel());
-      if (!window.matchMedia?.("(prefers-reduced-motion: reduce)").matches)
-        copy.animate?.([{ opacity: 0.58, transform: "translateY(5px)" }, { opacity: 1, transform: "translateY(0)" }], { duration: 240, easing: "ease-out" });
+      $("hero-info").classList.toggle("hidden", Boolean(featuredChannel && !selectedChannel));
+      $("hero-channel").classList.toggle("hidden", !featuredChannel || Boolean(selectedChannel));
+      $("hero-channel").onclick = () => spotlightChannel(featuredChannel);
+      const spotlight = `${featuredChannel?.id || ""}:${item.id}`;
+      if (spotlight !== lastSpotlight) {
+        lastSpotlight = spotlight;
+        const copy = $("hero-title").parentElement;
+        copy.getAnimations?.().forEach(animation => animation.cancel());
+        if (!window.matchMedia?.("(prefers-reduced-motion: reduce)").matches)
+          copy.animate?.([{ opacity: 0.58, transform: "translateY(5px)" }, { opacity: 1, transform: "translateY(0)" }], { duration: 240, easing: "ease-out" });
+      }
     }
     $("hero-bg").style.backgroundImage = (item.backdrop || item.thumbnail)
       ? `url("${pathURL("/", item.backdrop || item.thumbnail)}")`
       : "";
-    $("hero-title").textContent = titleFor(item);
+    $("hero-title").textContent = featuredChannel?.name || titleFor(item);
     $("hero-badge").textContent =
-      modern ? "Featured" : item.category === "series"
+      modern ? (featuredChannel ? "Featured channel" : "Featured") : item.category === "series"
         ? "SERIES SPOTLIGHT"
         : item.category === "music"
           ? "TURN IT UP"
           : "TONIGHT’S SPOTLIGHT";
-    $("hero-meta").innerHTML = metadata(item)
+    $("hero-meta").innerHTML = (featuredChannel ? [titleFor(item), ...metadata(item)] : metadata(item))
       .map((t) => `<span>${esc(t)}</span>`)
       .join("");
     $("hero-description").textContent =
-      item.description || (modern ? item.metadata?.description || item.embedded_metadata?.description || "" :
+      featuredChannel?.description || item.description || (modern ? item.metadata?.description || item.embedded_metadata?.description || "" :
       (item.category === "series"
         ? "Find your next obsession. Settle in and let the story unfold."
         : item.category === "music"
@@ -652,11 +721,12 @@
     $("hero-play").innerHTML = icon("play") + playLabel(item);
     $("hero-play").disabled = false;
     $("hero-info").disabled = false;
-    $("hero-play").onclick = () => play(item);
-    $("hero-info").onclick = () => openModal(item);
+    const channelQueue = featuredChannel ? queue.ordered(channelTitles(featuredChannel)) : undefined;
+    $("hero-play").onclick = () => play(item, channelQueue);
+    $("hero-info").onclick = () => openModal(item, channelQueue);
     $("hero-position").textContent =
-      `${String(heroIndex + 1).padStart(2, "0")} / ${String(featured.length).padStart(2, "0")}`;
-    $("hero-pagination").classList.toggle("hidden", featured.length < 2);
+      `${String(heroIndex + 1).padStart(2, "0")} / ${String(items.length).padStart(2, "0")}`;
+    $("hero-pagination").classList.toggle("hidden", items.length < 2);
   }
   function updateModalFavorite() {
     $("modal-fav").innerHTML =
@@ -694,7 +764,8 @@
       }
     };
   }
-  function openModal(item) {
+  function openModal(item, items) {
+    previews?.suspend(true);
     modalItem = item;
     returnFocus = document.activeElement;
     $("detail-modal").classList.remove("hidden");
@@ -742,7 +813,7 @@
     }
     $("modal-technical").innerHTML = factsMarkup(technicalFacts(item));
     $("modal-play").innerHTML = icon("play") + playLabel(item);
-    $("modal-play").onclick = () => play(item);
+    $("modal-play").onclick = () => play(item, items);
     $("modal-fav").onclick = () => toggleFavorite(item);
     updateModalFavorite();
     $("modal-download").onclick = () => {
@@ -762,12 +833,12 @@
         .map((n) => `<option value="${Number(n)}">Season ${Number(n)}</option>`)
         .join("");
       $("season-select").value = String(playable(item).season || seasons[0]);
-      $("season-select").onchange = () => renderEpisodes(full);
-      renderEpisodes(full);
+      $("season-select").onchange = () => renderEpisodes(full, items);
+      renderEpisodes(full, items);
     }
     $("modal-close").focus();
   }
-  function renderEpisodes(item) {
+  function renderEpisodes(item, items) {
     $("episode-list").innerHTML = "";
     episodes(item)
       .filter((ep) => String(ep.season || 1) === $("season-select").value)
@@ -776,11 +847,12 @@
         button.className = "episode-item";
         const pct = Math.max(0, Math.min(100, progress[ep.id]?.percent || 0));
         button.innerHTML = `<span class="episode-number">${ep.episode || "–"}</span><span class="episode-art">${ep.thumbnail ? `<img src="${pathURL("/", ep.thumbnail)}" alt="" loading="lazy">` : ""}${icon("play")}</span><span class="episode-copy"><strong>${esc(ep.display_title || ep.title)}</strong><span>${esc(durationLabel(ep))}${pct > 2 ? " · Continue watching" : ""}</span>${pct > 2 ? `<span class="episode-progress"><span style="width:${pct}%"></span></span>` : ""}</span>`;
-        button.addEventListener("click", () => play(ep));
+        button.addEventListener("click", () => play(ep, items));
         $("episode-list").appendChild(button);
       });
   }
   function closeModal() {
+    previews?.suspend(false);
     closeDestinationPicker?.();
     $("detail-modal").classList.add("hidden");
     document.body.classList.remove("modal-open");
@@ -824,6 +896,7 @@
       const data = await requestJSON("/api/media");
       if (!Array.isArray(data)) throw new Error("Invalid library");
       media = data.map(item => isPhoto(item) ? {...item, media_type:"image", category:"photo"} : item);
+      mediaById = new Map(media.map(item => [item.id, item]));
       [tags, channels] = await Promise.all([
         requestJSON("/api/tags").catch(() => []),
         requestJSON("/api/channels").catch(() => []),
@@ -843,7 +916,7 @@
         )
         .slice(0, 6);
       heroIndex = 0;
-      renderHero();
+      if (!queue) renderHero();
     } catch (_) {
       failed = true;
     }
@@ -870,6 +943,12 @@
   }
   document.addEventListener("DOMContentLoaded", () => {
     if (modern) {
+      previews = window.SanflixPreviews.create($("hero-bg"), $("autoplay-previews"));
+      window.addEventListener("sanflix:browse-resumed", () => previews.suspend(Boolean(modalItem)));
+      $("browse-shuffle").onclick = () => {
+        const item = queue.random(browseQueue);
+        if (item) play(item, browseQueue, true);
+      };
       window.addEventListener("sanflix:catalog-changed", load);
       $("hero-manage").onclick = () => $("admin-login-link").click();
       $("hero-connect").onclick = () => {
@@ -949,6 +1028,7 @@
     );
     window.addEventListener("pageshow", (event) => {
       if (!event.persisted) return;
+      previews?.suspend(Boolean(modalItem));
       const state = savedBrowseState();
       if (!state) return;
       applyBrowseState(state);
@@ -1053,11 +1133,15 @@
       render();
     });
     $("hero-prev").addEventListener("click", () => {
-      heroIndex = (heroIndex - 1 + featured.length) % featured.length;
+      const count = featuredChannel ? channelTitles(featuredChannel).filter(queue.isVideo).length : featured.length;
+      if (!count) return;
+      heroIndex = (heroIndex - 1 + count) % count;
       renderHero();
     });
     $("hero-next").addEventListener("click", () => {
-      heroIndex = (heroIndex + 1) % featured.length;
+      const count = featuredChannel ? channelTitles(featuredChannel).filter(queue.isVideo).length : featured.length;
+      if (!count) return;
+      heroIndex = (heroIndex + 1) % count;
       renderHero();
     });
     $("modal-close").addEventListener("click", closeModal);
@@ -1095,7 +1179,7 @@
     window.addEventListener("storage", () => {
       readState();
       render();
-      renderHero();
+      if (!queue) renderHero();
       if (modalItem) updateModalFavorite();
     });
     setupSliders();

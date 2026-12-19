@@ -34,6 +34,7 @@ const shelves = [
         <div class="hero-actions" id="hero-actions">
           <button class="btn-play hidden" id="hero-play" type="button" disabled><Icon name="play-solid" /> Play</button>
           <button class="btn-info hidden" id="hero-info" type="button" disabled><Icon name="information-circle" /> Details</button>
+          <button class="btn-info hidden" id="hero-channel" type="button"><Icon name="rectangle-stack" /> View channel</button>
           <button class="btn-play hidden" id="hero-manage" type="button"><Icon name="plus" /> Add media</button>
           <button class="btn-info hidden" id="hero-connect" type="button"><Icon name="folder-plus" /> Connect folder</button>
         </div>
@@ -76,6 +77,8 @@ const shelves = [
   <BrowseDialogs />
   <ManagementDialogs />
   <script is:inline src="/static/common.js"></script>
+  <script is:inline src="/static/playback-queue.js"></script>
+  <script is:inline src="/static/browse-previews.js"></script>
   <script is:inline src="/static/script.js"></script>
   <script is:inline src="/static/admin.js"></script>
   <script is:inline src="/static/share-dialog.js"></script>

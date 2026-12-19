@@ -1,16 +1,7 @@
 #!/usr/bin/env node
-/* SANFLIX launcher: one command from a fresh download to a running, opened app.
+/* Run with bun run dev to install and build the UI, prepare Python, and start Flask.
  *
- *   npm install
- *   npm run dev        # this computer only (http://127.0.0.1:5000), opens your browser
- *   npm start          # same, but other devices on your Wi-Fi can connect (they need the password)
- *
- * What it does, in order (each step is skipped when it is already done):
- *   1. finds Python 3.10+          4. creates sanflix.env with random secrets (never printed)
- *   2. creates .venv               5. scans your media/ folder (skipped with a hint if FFmpeg is missing)
- *   3. installs requirements.txt   6. starts the server and opens the browser when it answers
- *
- * Options:  --lan  --no-open  --no-scan  --setup-only  --port <n>  --modern  --hls (also prepare HLS in the background)
+ * Options: --lan --no-open --no-scan --setup-only --build-only --classic --port <n> --hls
  * Environment: PYTHON (path to a specific Python), SANFLIX_PORT, SANFLIX_HOST.
  */
 const { spawn, spawnSync } = require("node:child_process");
@@ -32,11 +23,18 @@ const warn = (text) => console.log(`  ! ${text}`);
 const fail = (text, code = 1) => { console.error(`\n✖ ${text}\n`); process.exit(code); };
 
 // ---------- 1. Python ----------
-function findPython() {
+function findPython(venvPython) {
   const candidates = [];
   if (process.env.PYTHON) candidates.push([process.env.PYTHON]);
+  if (fs.existsSync(venvPython)) candidates.push([venvPython]);
   candidates.push(["python3"], ["python"]);
   if (WINDOWS) candidates.push(["py", "-3"]);
+  else {
+    // Some installs expose only the versioned Python executable on PATH.
+    for (const command of ["python3.15", "python3.14", "python3.13", "python3.12", "python3.11", "python3.10"]) {
+      candidates.push([command]);
+    }
+  }
   for (const [command, ...prefix] of candidates) {
     const probe = spawnSync(command, [...prefix, "-c", "import sys; print('%d.%d' % sys.version_info[:2])"], { encoding: "utf8" });
     if (probe.status !== 0) continue;
@@ -48,6 +46,19 @@ function findPython() {
 
 function run(python, argv, options = {}) {
   return spawnSync(python.command, [...python.prefix, ...argv], { cwd: ROOT, stdio: "inherit", ...options });
+}
+
+function buildFrontend() {
+  const bun = process.versions.bun ? process.execPath : "bun";
+  const options = { cwd: ROOT, stdio: "inherit" };
+  step("Installing frontend dependencies");
+  const installed = spawnSync(bun, ["install", "--frozen-lockfile"], options);
+  if (installed.error?.code === "ENOENT") fail("Bun was not found. Install it from https://bun.sh/.");
+  if (installed.status !== 0) fail("Installing frontend dependencies failed. See the Bun output above.");
+
+  step("Building the Astro interface");
+  const built = spawnSync(bun, ["--bun", "run", "astro", "build"], options);
+  if (built.status !== 0) fail("The Astro build failed. See the output above.");
 }
 
 // ---------- helpers ----------
@@ -83,8 +94,15 @@ function openBrowser(url) {
 (async () => {
   say("SANFLIX — your library, your cinema");
 
+  const buildOnly = flag("--build-only");
+  const classic = flag("--classic") || (!flag("--modern") && process.env.SANFLIX_UI === "classic");
+  if (buildOnly || !classic) buildFrontend();
+  if (buildOnly) return;
+
+  const venvDir = path.join(ROOT, ".venv");
+  const venvPython = path.join(venvDir, WINDOWS ? "Scripts" : "bin", WINDOWS ? "python.exe" : "python");
   step("Checking Python");
-  const found = findPython();
+  const found = findPython(venvPython);
   if (!found) {
     fail("Python 3.10 or newer was not found.\n  Install it from https://www.python.org/downloads/ (on Windows tick \"Add python.exe to PATH\"),\n  then open a new terminal and run this again. You can also set PYTHON to the full path of python.");
   }
@@ -92,8 +110,6 @@ function openBrowser(url) {
 
   // ---------- 2 + 3. virtual environment and requirements ----------
   step("Preparing Python packages");
-  const venvDir = path.join(ROOT, ".venv");
-  const venvPython = path.join(venvDir, WINDOWS ? "Scripts" : "bin", WINDOWS ? "python.exe" : "python");
   let python = found;
   if (!fs.existsSync(venvPython)) {
     say("  Creating .venv (first run only)...");
@@ -131,7 +147,7 @@ function openBrowser(url) {
   // ---------- 5. media scan ----------
   const toolPath = WINDOWS && process.env.LOCALAPPDATA ? path.join(process.env.LOCALAPPDATA, "ffmpegio", "ffmpeg-downloader", "ffmpeg", "bin") : "";
   const childEnv = { ...process.env, PYTHONIOENCODING: "utf-8", PATH: toolPath && fs.existsSync(toolPath) ? toolPath + path.delimiter + process.env.PATH : process.env.PATH };
-  if (flag("--modern")) childEnv.SANFLIX_UI = "modern";
+  childEnv.SANFLIX_UI = classic ? "classic" : "modern";
   for (const folder of ["media/movies", "media/series", "media/music", "database", "thumbnails"]) fs.mkdirSync(path.join(ROOT, folder), { recursive: true });
   const hasFfmpeg = ["ffmpeg", "ffprobe"].every((tool) => spawnSync(tool, ["-version"], { stdio: "ignore", env: childEnv }).status === 0);
   if (!hasFfmpeg) {
@@ -144,7 +160,7 @@ function openBrowser(url) {
     const scan = run(python, ["scan_media.py"], { env: childEnv });
     if (scan.status !== 0) warn("The scan reported a problem. The app will still start; your previous catalogue (if any) was kept.");
   }
-  if (flag("--setup-only")) { say("\nSetup finished. Start the app with: npm run dev"); return; }
+  if (flag("--setup-only")) { say("\nSetup finished. Start the app with bun run dev."); return; }
 
   // ---------- 6. server ----------
   const lan = flag("--lan") || process.env.npm_lifecycle_event === "start";

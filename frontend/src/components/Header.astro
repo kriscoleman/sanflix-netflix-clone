@@ -41,6 +41,7 @@ const tools = [
         </div>
       </div>}
       {browse && <LibraryFilters />}
+      {browse && <button class="btn-info shuffle-button hidden" id="browse-shuffle" type="button" aria-label="Play a random video" title="Play a random video"><Icon name="arrows-right-left" /><span>Shuffle</span></button>}
       <details class="account-menu" data-menu>
         <summary class="icon-button" aria-label="Library menu" title="Library menu"><Icon name="ellipsis-horizontal" /></summary>
         <div class="menu-panel">
@@ -52,6 +53,7 @@ const tools = [
           {browse ? <Fragment>
             <button class="menu-item" id="admin-login-link" type="button"><Icon name="cog-6-tooth" /><span>Manage library</span></button>
             <button class="menu-item" id="tab-settings-button" type="button"><Icon name="adjustments-horizontal" /><span>Configure tabs</span></button>
+            <button class="menu-item" id="autoplay-previews" type="button" data-keep-menu-open aria-pressed="false"><Icon name="play-circle" /><span>Autoplay previews</span></button>
           </Fragment> : <a class="menu-item" href="/"><Icon name="home" /><span>Library home</span></a>}
           <Appearance />
           <a class="menu-item" href="/interface/classic"><Icon name="arrow-uturn-left" /><span>Classic interface</span></a>

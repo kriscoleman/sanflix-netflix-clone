@@ -1,4 +1,4 @@
-/* Which Python the tests should use: PYTHON, else the project's .venv (created by `npm run dev`), else the system one. */
+/* Use PYTHON, the project's .venv from bun run dev, or the system Python. */
 const fs = require("node:fs");
 const path = require("node:path");
 const { spawnSync } = require("node:child_process");

@@ -15,5 +15,6 @@ hls_cache/*
 BackUp
 *.log
 frontend/node_modules
+.astro
 frontend/.astro
 frontend/dist

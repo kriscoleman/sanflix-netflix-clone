@@ -5,8 +5,9 @@ sanflix.env
 youtube_key.txt
 tmdb_key.txt
 
-# ---- Dependencies and caches (recreated by `npm install` / `npm run dev`) ----
+# ---- Dependencies and caches (recreated by `bun run dev`) ----
 node_modules/
+.astro/
 .venv/
 venv/
 __pycache__/

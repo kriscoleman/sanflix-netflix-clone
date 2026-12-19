@@ -19,6 +19,7 @@ from concurrent.futures import ThreadPoolExecutor
 from types import SimpleNamespace
 from datetime import timedelta
 from html import unescape as html_unescape
+from io import BytesIO
 import urllib.error
 import urllib.request
 from urllib.parse import urlencode, urlsplit
@@ -34,12 +35,13 @@ import localgram
 import catalog_store
 import media_file_service
 import media_library_service
+import media_preview
 import metadata_service
 import modern_ui
 import security_config
 import youtube_stream
 import youtube_catalog
-from media_utils import AUDIO_EXTENSIONS, IMAGE_EXTENSIONS, MEDIA_EXTENSIONS, atomic_json, contained_path, fingerprint, media_id, read_json
+from media_utils import AUDIO_EXTENSIONS, IMAGE_EXTENSIONS, MEDIA_EXTENSIONS, VIDEO_EXTENSIONS, atomic_json, contained_path, fingerprint, media_id, read_json
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 MEDIA_DIR = os.path.join(BASE_DIR, 'media')
@@ -1256,6 +1258,21 @@ def stream_video(filepath):
     if strategy == 'direct':
         return direct_stream(path)
     return remux_stream(path) if strategy == 'remux' else transcode_stream(path)
+
+
+@app.get('/preview/<media_id>')
+def preview_video(media_id):
+    item = find_item(media_id)
+    path = media_path(item.get('file'))
+    if Path(path).suffix.lower() not in VIDEO_EXTENSIONS:
+        abort(404)
+    try:
+        clip = media_preview.video_preview(path, item.get('duration_seconds'))
+    except subprocess.CalledProcessError:
+        abort(404)
+    except (OSError, ValueError, subprocess.TimeoutExpired):
+        abort(503)
+    return send_file(BytesIO(clip), mimetype='video/mp4', conditional=True)
 
 def direct_stream(full_path):
     # Werkzeug implements conditional, suffix, open-ended and invalid ranges.

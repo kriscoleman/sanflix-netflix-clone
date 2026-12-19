@@ -1132,3 +1132,45 @@
     opacity: 1;
   }
 }
+
+.browse-preview {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.22s ease;
+}
+
+.browse-preview.is-playing {
+  opacity: 1;
+}
+
+@media (max-width: 580px) {
+  .header-actions {
+    gap: 0.35rem;
+  }
+
+  .shuffle-button {
+    padding: 0;
+    width: 2.5rem;
+  }
+
+  .shuffle-button span {
+    display: none;
+  }
+}
+
+@media (max-width: 360px) {
+  .site-header-inner {
+    gap: 0.65rem;
+  }
+
+  .header-actions :is(.icon-button, .shuffle-button) {
+    width: 2.15rem;
+    height: 2.15rem;
+    min-height: 2.15rem;
+  }
+}

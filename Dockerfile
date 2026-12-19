@@ -1,9 +1,10 @@
 FROM oven/bun:1 AS frontend
 WORKDIR /build
-COPY frontend/package.json frontend/bun.lock ./
+COPY package.json bun.lock ./
 RUN bun install --frozen-lockfile
-COPY frontend/ ./
-RUN bun run build
+COPY astro.config.mjs ./
+COPY frontend/ ./frontend/
+RUN bun --bun run astro build
 
 FROM python:3.12-slim
 

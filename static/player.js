@@ -3,8 +3,16 @@
             const {readStore, writeStore, streamURL, requestJSON, escapeHTML, displayTitle} = Sanflix;
             // ─── State ───
             const playerConfig = document.getElementById('player-config');
-            const mediaId = playerConfig.dataset.mediaId;
-            const returnTo = playerConfig.dataset.returnTo || '/';
+            let mediaId = playerConfig.dataset.mediaId;
+            let returnTo = playerConfig.dataset.returnTo || '/';
+            const queue = window.SanflixQueue;
+            let queueKey = queue ? new URLSearchParams(location.search).get('queue') || '' : '';
+            let playbackQueue = queue?.recall(queueKey);
+            const shuffledTitles = new Set([mediaId]);
+            let itemRequest = 0;
+            let itemLoading = false;
+            let boundControls = false;
+            let pip;
             let mediaData = null;
             let allMedia = [];
             let isPlaying = false;
@@ -32,11 +40,59 @@
             let lastInputMode = 'pointer';
 
             function playerUrl(id) {
-                return `/player/${encodeURIComponent(id)}?return_to=${encodeURIComponent(returnTo)}`;
+                const context = queueKey ? `&queue=${encodeURIComponent(queueKey)}` : '';
+                return `/player/${encodeURIComponent(id)}?return_to=${encodeURIComponent(returnTo)}${context}`;
             }
             function backToLibrary() {
                 clearTimeout(nextTimer);
+                if (pip?.browse()) return;
                 window.location.assign(returnTo);
+            }
+
+            function queueTitles() {
+                const byId = new Map(allMedia.map(item => [item.id, item]));
+                return playbackQueue
+                    ? queue.ordered(playbackQueue.ids.map(id => byId.get(id)))
+                    : queue.ordered(allMedia);
+            }
+
+            function updateQueueControls() {
+                if (!queue) return;
+                const titles = queueTitles();
+                for (const id of ['btn-previous-video', 'btn-next-video']) {
+                    document.getElementById(id).classList.toggle('hidden', titles.length < 2);
+                }
+                document.getElementById('btn-player-shuffle').classList.toggle('hidden',
+                    !playbackQueue?.shuffled || !titles.some(item => item.id !== mediaId && queue.isVideo(item)));
+                pip?.setAvailable(queue.isVideo(mediaData));
+                if (navigator.mediaSession) {
+                    for (const [action, direction] of [['previoustrack', -1], ['nexttrack', 1]]) {
+                        try {
+                            navigator.mediaSession.setActionHandler(action, titles.length > 1 ? () => playAdjacent(direction) : null);
+                        } catch (_) { /* Media Session actions vary by browser. */ }
+                    }
+                }
+            }
+
+            function playAdjacent(direction) {
+                const item = queue.adjacent(queueTitles(), mediaId, direction);
+                if (item) switchTitle(item.id);
+            }
+
+            function shuffleTitle() {
+                const item = queue.random(queueTitles(), mediaId, shuffledTitles);
+                if (item) switchTitle(item.id);
+            }
+
+            function switchTitle(id) {
+                if (!queue) {
+                    window.location.replace(playerUrl(id));
+                    return;
+                }
+                window.history.replaceState(null, '', playerUrl(id));
+                if (id === mediaId && (mediaData || itemLoading)) return;
+                shuffledTitles.add(id);
+                void init(id);
             }
 
             // ─── Elements ───
@@ -67,25 +123,51 @@
             }
 
             // ─── Initialize ───
-            async function init() {
+            async function init(id = mediaId) {
+                const request = ++itemRequest;
+                if (queue) {
+                    saveProgress();
+                    itemLoading = true;
+                    mediaData = null;
+                    mediaId = id;
+                    audioRequest++;
+                    forceTranscode = false;
+                    clearTimeout(nextTimer);
+                    clearTimeout(saveProgressTimer);
+                    saveProgressTimer = null;
+                    closeHLSPanel();
+                    document.getElementById('up-next').classList.add('hidden');
+                    document.getElementById('metadata-panel').classList.remove('open');
+                    document.getElementById('episode-sidebar').classList.remove('open');
+                    document.getElementById('audio-status').textContent = '';
+                    pip?.setAvailable(false);
+                    video.pause();
+                    loading.classList.remove('hidden');
+                    setLoadingHint('Loading…');
+                    timeCurrent.textContent = '0:00';
+                    progressFilled.style.width = progressBuffered.style.width = progressThumb.style.left = '0%';
+                }
                 try {
+                    const itemPath = encodeURIComponent(id);
                     const [item, library, initialStreamInfo] = await Promise.all([
-                        requestJSON('/api/media/' + mediaId),
-                        requestJSON('/api/media'),
-                        requestJSON('/api/stream-info/' + mediaId)
+                        requestJSON('/api/media/' + itemPath),
+                        allMedia.length ? allMedia : requestJSON('/api/media'),
+                        requestJSON('/api/stream-info/' + itemPath)
                     ]);
-                    mediaData = item;
-                    allMedia = library;
+                    if (request !== itemRequest) return;
                     let streamInfo = initialStreamInfo;
-                    audioTracks = streamInfo.audio_tracks || [];
-                    selectedAudio = streamInfo.selected_audio_index ?? null;
-                    const savedAudio = readStore('sanflix_audio_tracks', {})[mediaId];
-                    if (audioTracks.some(track => track.index === savedAudio) && savedAudio !== selectedAudio) {
+                    const tracks = streamInfo.audio_tracks || [];
+                    const savedAudio = readStore('sanflix_audio_tracks', {})[id];
+                    if (tracks.some(track => track.index === savedAudio) && savedAudio !== streamInfo.selected_audio_index) {
                         try {
-                            streamInfo = await requestJSON('/api/stream-info/' + mediaId + '?audio=' + savedAudio);
-                            selectedAudio = streamInfo.selected_audio_index;
+                            streamInfo = await requestJSON('/api/stream-info/' + itemPath + '?audio=' + savedAudio);
                         } catch (_) { /* The default track remains playable if restoring a choice fails. */ }
                     }
+                    if (request !== itemRequest) return;
+                    mediaData = item;
+                    allMedia = library;
+                    audioTracks = tracks;
+                    selectedAudio = streamInfo.selected_audio_index ?? null;
                     streamStrategy = streamInfo.strategy || 'direct';
                     liveMaxHeight = streamInfo.live_max_height || 1080;
                     isTranscoded = streamStrategy !== 'direct';
@@ -101,19 +183,27 @@
                     episodeNumberButton.classList.toggle('hidden', !mediaData.episode);
                     document.title = mediaData.title + ' — SANFLIX';
                     timeTotal.textContent = formatTime(totalDuration);
-                    if (mediaData.media_type === 'audio') video.poster = '/static/audio.svg';
-                    setupPlaybackEvents();
-                    setupControls();
-                    setupKeyboard();
-                    setupDoubleTapSeek();
-                    setupAudioTracks();
-                    if (mediaData.category === 'series') setupEpisodes();
+                    video.poster = mediaData.media_type === 'audio' ? '/static/audio.svg' : '';
+                    if (!boundControls) {
+                        setupPlaybackEvents();
+                        setupControls();
+                        setupKeyboard();
+                        setupDoubleTapSeek();
+                        bindAudioTracks();
+                        boundControls = true;
+                    }
+                    renderAudioTracks();
+                    setupEpisodes();
+                    updateQueueControls();
+                    itemLoading = false;
                     if (streamInfo.use_hls_auto && streamInfo.hls_playlist && supportsHLS()) {
                         playHLS(streamInfo.hls_playlist, startTime);
                     } else {
                         loadVideo(startTime);
                     }
                 } catch (error) {
+                    if (request !== itemRequest) return;
+                    itemLoading = false;
                     console.error('Player initialization failed:', error);
                     setLoadingHint(error.message || 'Unable to load this media. Return to the library and retry.');
                     controls.classList.add('visible');
@@ -123,6 +213,7 @@
 
             function setupPlaybackEvents() {
                 video.addEventListener('loadedmetadata', () => {
+                    if (itemLoading) return;
                     const duration = isTranscoded ? totalDuration : video.duration;
                     timeTotal.textContent = formatTime(Number.isFinite(duration) ? duration : totalDuration);
                     video.playbackRate = speeds[currentSpeedIndex];
@@ -132,12 +223,14 @@
                     }
                     loading.classList.add('hidden');
                 });
-                video.addEventListener('canplay', () => loading.classList.add('hidden'));
+                video.addEventListener('canplay', () => { if (!itemLoading) loading.classList.add('hidden'); });
                 video.addEventListener('waiting', () => {
+                    if (itemLoading) return;
                     loading.classList.remove('hidden');
                     setLoadingHint('Buffering...');
                 });
                 video.addEventListener('playing', () => {
+                    if (itemLoading) return;
                     clearTimeout(nextTimer);
                     document.getElementById('up-next').classList.add('hidden');
                     isPlaying = true;
@@ -148,6 +241,7 @@
                 });
                 video.addEventListener('pause', () => { isPlaying = false; updatePlayIcon(); showControls(); });
                 video.addEventListener('error', () => {
+                    if (itemLoading || !mediaData) return;
                     if (hlsMode) {
                         setLoadingHint('The stream could not be played. Return to the library and retry.');
                         return;
@@ -186,10 +280,11 @@
                 return Number.isInteger(index) ? '?audio=' + index : '';
             }
 
-            function setupAudioTracks() {
+            function renderAudioTracks() {
                 const control = document.getElementById('audio-control');
                 const select = document.getElementById('audio-track');
                 control.classList.toggle('hidden', audioTracks.length < 2);
+                select.innerHTML = '';
                 for (const [number, track] of audioTracks.entries()) {
                     const option = document.createElement('option');
                     option.value = String(track.index);
@@ -198,6 +293,10 @@
                     select.appendChild(option);
                 }
                 select.value = String(selectedAudio);
+            }
+
+            function bindAudioTracks() {
+                const select = document.getElementById('audio-track');
                 select.addEventListener('change', async () => {
                     const index = Number(select.value);
                     const request = ++audioRequest;
@@ -248,6 +347,7 @@
 
                 // Time update
                 video.addEventListener('timeupdate', () => {
+                    if (itemLoading || !mediaData) return;
                     const duration = (isTranscoded && totalDuration) ? totalDuration : video.duration;
                     if (duration) {
                         const realTime = isTranscoded ? streamOffset + video.currentTime : video.currentTime;
@@ -343,6 +443,19 @@
 
                 // Back
                 document.getElementById('btn-back').addEventListener('click', backToLibrary);
+                if (queue) {
+                    document.getElementById('btn-previous-video').addEventListener('click', () => playAdjacent(-1));
+                    document.getElementById('btn-next-video').addEventListener('click', () => playAdjacent(1));
+                    document.getElementById('btn-player-shuffle').addEventListener('click', shuffleTitle);
+                }
+                document.getElementById('btn-episodes').addEventListener('click', toggleEpisodeSidebar);
+                document.getElementById('btn-next').addEventListener('click', () => {
+                    const episode = findNextEpisode();
+                    if (episode) switchTitle(episode.id);
+                });
+                document.getElementById('ep-close').addEventListener('click', () => {
+                    document.getElementById('episode-sidebar').classList.remove('open');
+                });
 
                 // Episode number visibility
                 document.getElementById('btn-episode-numbers').addEventListener('click', () => {
@@ -540,25 +653,12 @@
             function setupEpisodes() {
                 const btnEpisodes = document.getElementById('btn-episodes');
                 const btnNext = document.getElementById('btn-next');
-                btnEpisodes.classList.remove('hidden');
-
-                // Find next episode
-                const nextEp = findNextEpisode();
-                if (nextEp) {
-                    btnNext.classList.remove('hidden');
-                    btnNext.addEventListener('click', () => {
-                        window.location.replace(playerUrl(nextEp.id));
-                    });
-                }
-
-                btnEpisodes.addEventListener('click', toggleEpisodeSidebar);
-                document.getElementById('ep-close').addEventListener('click', () => {
-                    document.getElementById('episode-sidebar').classList.remove('open');
-                });
+                btnEpisodes.classList.toggle('hidden', mediaData.category !== 'series');
+                btnNext.classList.toggle('hidden', Boolean(queue) || !findNextEpisode());
             }
 
             function findNextEpisode() {
-                if (!mediaData.show) return null;
+                if (!mediaData?.show) return null;
                 const showEps = allMedia.filter(m =>
                     m.category === 'series' &&
                     m.show && mediaData.show && m.show.toLowerCase() === mediaData.show.toLowerCase()
@@ -572,6 +672,7 @@
             }
 
             function toggleEpisodeSidebar() {
+                if (!mediaData?.show) return;
                 const sidebar = document.getElementById('episode-sidebar');
                 sidebar.classList.toggle('open');
 
@@ -612,7 +713,7 @@
                             </div>
                         `;
                             item.addEventListener('click', () => {
-                                window.location.replace(playerUrl(ep.id));
+                                switchTitle(ep.id);
                             });
                             group.appendChild(item);
                         });
@@ -623,6 +724,7 @@
             }
 
             function onVideoEnded() {
+                if (itemLoading || !mediaData) return;
                 finished = true;
                 if (saveProgressTimer) clearTimeout(saveProgressTimer);
                 saveProgressTimer = null;
@@ -635,14 +737,17 @@
                 addToHistory();
 
                 // Give viewers a visible, cancellable transition to the next episode.
-                const nextEp = findNextEpisode();
-                if (nextEp) {
+                let next = findNextEpisode();
+                if (playbackQueue?.shuffled) next = queue.random(queueTitles(), mediaId, shuffledTitles);
+                else if (playbackQueue && !playbackQueue.ids.includes(next?.id)) next = null;
+                if (next) {
                     document.getElementById('up-next-label').textContent = 'UP NEXT';
                     document.getElementById('up-next').classList.remove('hidden');
-                    document.getElementById('up-next-title').textContent = nextEp.title;
+                    document.getElementById('up-next-title').textContent = displayTitle({...next, show: null});
+                    document.getElementById('up-next-play').textContent = 'Play next';
                     const playNext = () => {
                         clearTimeout(nextTimer);
-                        window.location.replace(playerUrl(nextEp.id));
+                        switchTitle(next.id);
                     };
                     document.getElementById('up-next-play').onclick = playNext;
                     document.getElementById('up-next-cancel').onclick = () => {
@@ -720,6 +825,20 @@
                         for (const id of ['metadata-panel', 'episode-sidebar']) {
                             const panel = document.getElementById(id);
                             if (panel.classList.contains('open')) { panel.classList.remove('open'); showControls(); return; }
+                        }
+                    }
+                    if (queue && !e.altKey && !e.ctrlKey && !e.metaKey &&
+                        !e.target?.closest('input, select, textarea, [contenteditable="true"]')) {
+                        const action = {'[': () => playAdjacent(-1), ']': () => playAdjacent(1)};
+                        if (action[e.key]) {
+                            e.preventDefault();
+                            action[e.key]();
+                            return;
+                        }
+                        if (e.key.toLowerCase() === 'r' && playbackQueue?.shuffled) {
+                            e.preventDefault();
+                            shuffleTitle();
+                            return;
                         }
                     }
                     if (e.target?.closest('input, select, textarea, button, [role="slider"]')) return;
@@ -1023,5 +1142,16 @@
             window.closeHLSPanel = closeHLSPanel;
 
             // ─── Init ───
+            if (queue) {
+                pip = window.SanflixPipController?.create(video, () => returnTo, (id, key, url) => {
+                    queueKey = key || '';
+                    playbackQueue = queue.recall(queueKey);
+                    returnTo = url;
+                    shuffledTitles.clear();
+                    shuffledTitles.add(id);
+                    switchTitle(id);
+                    if (mediaData) updateQueueControls();
+                });
+            }
             init();
         })();
