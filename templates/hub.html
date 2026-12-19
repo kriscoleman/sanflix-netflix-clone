@@ -2,13 +2,14 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
+    <meta name="application-name" content="{{ app_name }}" />
     <meta
       name="viewport"
       content="width=device-width, initial-scale=1, viewport-fit=cover"
     />
     <meta name="theme-color" content="#0c0e14" />
     <meta name="csrf-token" content="{{ csrf_token() }}" />
-    <title>Hub — FLIXX</title>
+    <title>Hub — {{ app_name }}</title>
     <link rel="icon" href="/static/favicon.svg" type="image/svg+xml" />
     <link rel="stylesheet" href="/static/style.css" />
     {% include '_appearance_head.html' %}
@@ -17,8 +18,8 @@
   <body class="glass-ui browse-mode hub-body">
     <a class="skip-link" href="#content">Skip to Hub</a>
     <header class="navbar" id="navbar">
-      <a href="/" class="logo" aria-label="FLIXX home"
-        >FLI<span>XX</span></a
+      <a href="/" class="logo" aria-label="{{ app_name }} home"
+        >{{ app_name }}</a
       >
       <nav class="nav-links" aria-label="Main navigation">
         <a href="/" class="nav-link">Home</a
@@ -109,7 +110,7 @@
         <div class="hub-room-head">
           <p class="muted hub-privacy">
             Items friends choose to share appear here. Files go <strong>device to device</strong>
-            and are never uploaded to FLIXX. Anything you share can be played or downloaded by the
+            and are never uploaded to {{ app_name }}. Anything you share can be played or downloaded by the
             friends here without asking you again; use Stop sharing to take it back. Keep this page
             open and your device awake while sharing.
           </p>

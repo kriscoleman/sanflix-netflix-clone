@@ -250,6 +250,7 @@
 }
 .browse-controls {
   @apply flex items-center;
+  flex-wrap: wrap;
   gap: 0.5rem;
 }
 .filter-menu {

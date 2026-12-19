@@ -152,6 +152,7 @@
     return result;
   }
   global.Sanflix = {
+    appName: global.document.querySelector('meta[name="application-name"]')?.content || "Sanflix",
     readStore,
     writeStore,
     pathURL,

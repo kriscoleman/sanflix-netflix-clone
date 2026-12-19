@@ -543,7 +543,8 @@
       library.hidden = shown === 0;
     }
     function updateTitle(empty) {
-      doc.title = (empty ? "Hub" : "Hub (" + state.items.length + ")") + " — SANFLIX";
+      doc.title = (empty ? "Hub" : "Hub (" + state.items.length + ")") + " — " +
+        (doc.querySelector('meta[name="application-name"]')?.content || "Sanflix");
     }
 
     // ---------- dialog and file inputs ----------

@@ -5,7 +5,7 @@ import Footer from "../components/Footer.astro";
 import Icon from "../components/Icon.astro";
 import "../styles/experiences.css";
 ---
-<Shell title="YouTube — Sanflix" bodyClass="youtube-page">
+<Shell title="YouTube" bodyClass="youtube-page">
   <Header page="youtube" />
   <main class="experience yt-page" id="content" tabindex="-1">
     <header class="experience-hero">
@@ -84,7 +84,7 @@ import "../styles/experiences.css";
       </section>
     <details class="yt-data-note">
       <summary>Playback and data settings</summary>
-      <p>Sanflix streams public videos through your server. Watching and loading thumbnails both use internet data.</p>
+      <p>{"{{ app_name }}"} streams public videos through your server. Watching and loading thumbnails both use internet data.</p>
       <label><input type="checkbox" id="yt-previews" /> Load thumbnail previews</label>
     </details>
   </main>

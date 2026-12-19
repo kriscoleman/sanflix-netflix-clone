@@ -69,6 +69,10 @@
 .destination-form button {
   padding-inline: 0.42rem;
 }
+.search-channel-form {
+  grid-template-columns: minmax(0, 1fr) auto;
+  margin-top: 0.75rem;
+}
 .destination-status {
   color: var(--muted);
   margin-top: 0.55rem;

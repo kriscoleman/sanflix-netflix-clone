@@ -1,4 +1,4 @@
-/* Keep one preview active in the featured area or title details. */
+/* Share one preview player across Featured, cards, and title details. */
 (function (root) {
   "use strict";
 
@@ -91,7 +91,7 @@
         button.title = label;
       }
     });
-    let heroItem = null, selected = false, detail = null;
+    let heroItem = null, selected = false, detail = null, thumbnail = null;
     let heroVisible = false, detailVisible = false, paused = false;
 
     function enabled() {
@@ -110,8 +110,9 @@
       if (paused || !autoplay || document.hidden) return stop();
       const feature = heroVisible && !hero.closest(".hidden, [hidden]") && heroItem
         ? { target: hero, item: heroItem } : null;
-      const candidate = detail ? (detailVisible ? detail : null) : feature;
-      primary.show(candidate, detail || selected ? 180 : 650);
+      const card = thumbnail?.target.isConnected ? thumbnail : null;
+      const candidate = detail ? (detailVisible ? detail : null) : feature || card;
+      primary.show(candidate, detail || card || selected ? 180 : 650);
     }
 
     function syncPreference() {
@@ -172,10 +173,17 @@
           detailVisible = Boolean(target);
         }
         detail = target ? { target, item: root.SanflixQueue.isVideo(item) ? item : null } : null;
+        if (detail) thumbnail = null;
+        update();
+      },
+      thumbnail(target, item) {
+        if (root.SanflixQueue.isVideo(item)) thumbnail = { target, item };
+        else if (!target || thumbnail?.target === target) thumbnail = null;
         update();
       },
       suspend(value) {
         paused = value;
+        if (paused) thumbnail = null;
         update();
       },
     };

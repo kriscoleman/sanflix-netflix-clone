@@ -4,7 +4,7 @@ import Brand from "../components/Brand.astro";
 import Icon from "../components/Icon.astro";
 import Credit from "../components/Credit.astro";
 ---
-<Shell title="{{ title }} — Sanflix" bodyClass="recipient-page" shared>
+<Shell title="{{ title }}" bodyClass="recipient-page" shared>
   <main class="recipient">
     <header class="recipient-header"><Brand linked={false} /></header>
     <Fragment set:html={'{% if available %}'} />

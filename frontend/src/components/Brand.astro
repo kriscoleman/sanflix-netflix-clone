@@ -2,6 +2,6 @@
 const { href = "/", linked = true } = Astro.props;
 const Tag = linked ? "a" : "span";
 ---
-<Tag class="wordmark" href={linked ? href : undefined} aria-label="Sanflix home">
-  <span class="wordmark-symbol" aria-hidden="true"></span><span>SANFLIX</span>
+<Tag class="wordmark" href={linked ? href : undefined} aria-label={linked ? "{{ app_name }} home" : undefined}>
+  <span class="wordmark-symbol" aria-hidden="true"></span><span class="wordmark-name">{"{{ app_name }}"}</span>
 </Tag>

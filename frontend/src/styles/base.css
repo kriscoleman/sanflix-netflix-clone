@@ -126,6 +126,11 @@
   border-radius: 0.38rem;
   position: relative;
 }
+.wordmark-name {
+  max-width: min(36vw, 18rem);
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
 .wordmark-symbol::before {
   content: "";
   position: absolute;

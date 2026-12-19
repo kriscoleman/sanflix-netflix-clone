@@ -2,15 +2,16 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
+    <meta name="application-name" content="{{ app_name }}" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Sign in — FLIXX</title>
+    <title>Sign in — {{ app_name }}</title>
     <link rel="stylesheet" href="/static/style.css" />
     {% include '_appearance_head.html' %}
   </head>
   <body class="login-page glass-ui">
     <main class="login-card">
       <div class="login-topline">
-        <a class="logo" href="/">SAN<span>FLIX</span></a
+        <a class="logo" href="/">{{ app_name }}</a
         >{% include '_appearance_toggle.html' %}
       </div>
       <h1>Welcome back</h1>
@@ -32,7 +33,7 @@
         <button class="btn-play" type="submit">Sign in</button>
       </form>
       <p class="login-note">Your library. Your cinema.</p>
-      {% if modern_ui_available() %}<p><a href="/interface/modern">Try the new Sanflix</a></p>{% endif %}
+      {% if modern_ui_available() %}<p><a href="/interface/modern">Try the modern interface</a></p>{% endif %}
       <p class="site-credit">Made by {% include '_credit.html' %}</p>
     </main>
   </body>

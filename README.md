@@ -1,6 +1,6 @@
 # Sanflix
 
-Sanflix streams movies, series, music, and photos from your own library. Browse featured titles, pick up where you left off, or save something for later in My List.
+I like running my own home media server, but most of the interfaces I tried felt bland. I wanted browsing my own library to feel like opening Netflix or another modern streaming service. Sanflix is my take on that idea, with a streaming-style interface for the movies, shows, music, and photos I keep at home.
 
 ![Sanflix home showing a featured title and movie and series shelves populated with test media](docs/images/sanflix-library.jpg)
 
@@ -20,7 +20,9 @@ The launcher installs the locked dependencies, builds Astro, and starts Flask. U
 
 To watch from another device on your network, start with `bun run dev --lan`. Open the server's LAN address and sign in with the viewing password in `sanflix.env`.
 
-Choose **Classic interface** in the library menu to switch in your browser. **Try the new Sanflix** in the classic footer switches back. Browser choices take precedence over the server default.
+Set `SANFLIX_APP_NAME=Homeflix` in `sanflix.env` and restart the server to give your instance its own name. The default is **Sanflix**.
+
+Choose **Classic interface** in the library menu to switch in your browser. **Try the modern interface** in the classic footer switches back. Browser choices take precedence over the server default.
 
 ### macOS Catalina (Intel)
 
@@ -47,7 +49,8 @@ To index a folder already mounted on the server, open **Library menu → Manage 
 ## Playback and sharing
 
 - **Browse and resume.** Use search or filter by library, channel, and tag. Continue Watching, My List, and watch history are stored in your browser.
-- **Preview from the grid.** Hover over a thumbnail on desktop to update the pinned featured area. Select a thumbnail to open Details. Use **Thumbnail size** in the header to choose a grid density.
+- **Preview from the grid.** Hover over a video thumbnail on desktop to update the pinned featured area. With Featured hidden, the preview plays inside that thumbnail. Select a thumbnail to open Details. Use **Thumbnail size** in the header to choose a grid density.
+- **Create a channel from search.** Search or apply library, channel, or tag filters, then select **Create channel** beside the results. The channel saves the matching playable items in the current order, including only the episodes that matched.
 - **Organize as you watch.** Use **Save to** and **Tags** from the featured area, Details, or the player. Saving adds the title to My List and opens the channel picker, where you can change membership or create a channel.
 - **Preview and shuffle.** Home features the newest addition first, then rotates every 30 seconds while its controls are idle. Use **Pause featured rotation** to hold a title. Previews play at up to 1080p, start about a quarter of the way into the video, and default to muted. The preview sound and rotation settings are saved in your browser. Toggle **Autoplay previews** in the library menu, or use **Shuffle** to pick a video from the current tab, channel, or search.
 - **Browse without the featured panel.** Use **Hide featured preview** to give the grid more room, then **Show featured preview** to bring it back. Sanflix remembers your choice.

@@ -3,7 +3,7 @@ import "@fontsource-variable/inter";
 import "../styles/base.css";
 
 interface Props {
-  title: string;
+  title?: string;
   bodyClass?: string;
   shared?: boolean;
 }
@@ -17,7 +17,8 @@ const { title, bodyClass, shared = false } = Astro.props;
     <meta name="theme-color" content="#101010" />
     {!shared && <meta name="csrf-token" content="{{ csrf_token() }}" />}
     {shared && <Fragment><meta name="referrer" content="no-referrer" /><meta name="robots" content="noindex, nofollow" /></Fragment>}
-    <title>{title}</title>
+    <meta name="application-name" content="{{ app_name }}" />
+    <title>{title ? `${title} — {{ app_name }}` : "{{ app_name }}"}</title>
     <link rel="icon" type="image/svg+xml" href="/static/favicon.svg" />
     <script is:inline src="/static/appearance.js"></script>
     <slot name="head" />

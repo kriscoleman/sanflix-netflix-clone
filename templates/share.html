@@ -2,10 +2,11 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
+    <meta name="application-name" content="{{ app_name }}" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="referrer" content="no-referrer" />
     <meta name="robots" content="noindex, nofollow" />
-    <title>{% if available %}{{ title }} — FLIXX{% else %}Link unavailable — FLIXX{% endif %}</title>
+    <title>{% if available %}{{ title }} — {{ app_name }}{% else %}Link unavailable — {{ app_name }}{% endif %}</title>
     <link rel="icon" href="/static/favicon.svg" type="image/svg+xml" />
     <link rel="stylesheet" href="/static/style.css" />
     <link rel="stylesheet" href="/static/share.css" />
@@ -14,7 +15,7 @@
   <body class="login-page glass-ui share-page">
     <main class="login-card share-card">
       <div class="login-topline">
-        <span class="logo">SAN<span>FLIX</span></span>{% include '_appearance_toggle.html' %}
+        <span class="logo">{{ app_name }}</span>{% include '_appearance_toggle.html' %}
       </div>
       {% if available %}
       <p class="eyebrow">SHARED WITH YOU</p>

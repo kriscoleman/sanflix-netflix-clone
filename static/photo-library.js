@@ -190,7 +190,7 @@
     function open(items, id, { autoplay = false, shuffled = false, trigger = document.activeElement, fromURL = false } = {}) {
       if (!items.length) return;
       if (!root.SanflixPhotoViewer) {
-        status.textContent = "The photo viewer couldn’t load. Reload Sanflix and try again.";
+        status.textContent = "The photo viewer couldn’t load. Reload the page and try again.";
         return;
       }
       status.textContent = "";
@@ -219,7 +219,7 @@
           if (mode === "browser" && tagId) paintGrid();
         },
       }).catch(() => {
-        status.textContent = "The photo viewer couldn’t open. Reload Sanflix and try again.";
+        status.textContent = "The photo viewer couldn’t open. Reload the page and try again.";
       });
     }
 

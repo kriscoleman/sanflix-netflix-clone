@@ -379,11 +379,18 @@
     const open = card.querySelector(".card-open");
     if (modern && queue.isVideo(playable(item))) {
       let hoverTimer;
-      const stopHover = () => clearTimeout(hoverTimer);
+      const stopHover = () => {
+        clearTimeout(hoverTimer);
+        if (featuredHidden) previews?.thumbnail(open);
+      };
       card.addEventListener("pointerenter", event => {
         if (event.pointerType !== "mouse" || !window.matchMedia("(any-hover: hover) and (any-pointer: fine)").matches) return;
         hoverTimer = setTimeout(() => {
-          if (card.isConnected && !modalItem && !titleActions.isOpen() && !document.querySelector(".pswp--open, .photo-gallery:not(.hidden)")) selectPreview(item, channel);
+          if (!card.isConnected || modalItem || titleActions.isOpen() || document.querySelector(overlaySelector)) return;
+          if (featuredHidden) {
+            const scoped = inPlaybackScope(item, channel ? queue.ordered(channelTitles(channel)) : browseQueue);
+            previews?.thumbnail(open, playable(scoped.length ? { episodes: scoped } : item));
+          } else selectPreview(item, channel);
         }, 280);
       });
       card.addEventListener("pointerleave", stopHover);
@@ -552,7 +559,8 @@
   }
 
   function syncSelectedCards() {
-    document.querySelectorAll(".media-card").forEach(card => card.classList.toggle("is-featured", card.dataset.id === previewSelection?.id));
+    document.querySelectorAll(".media-card").forEach(card =>
+      card.classList.toggle("is-featured", !featuredHidden && card.dataset.id === previewSelection?.id));
   }
 
   function carouselPositions() {
@@ -560,6 +568,7 @@
       .map(slider => [slider.dataset.carouselKey || slider.id, slider.scrollLeft]));
   }
   function render() {
+    if (featuredHidden) previews?.thumbnail(null);
     const positions = modern ? null : carouselPositions();
     const photoTab = Boolean(photoBrowser && filter === "photo");
     const searching = query.length > 0 || (!photoTab && facetActive()),
@@ -724,6 +733,7 @@
         : sorted(visible);
       const results = orderedTitles.flatMap(item => episodes(item).filter(entry => !searching || episodeMatchesFilters(entry)));
       browseQueue = queue.ordered(results);
+      $("create-search-channel")?.classList.toggle("hidden", failed || !searching || photoTab || !browseQueue.length);
       $("browse-shuffle").classList.toggle("hidden", photoTab || !browseQueue.some(queue.isVideo));
       previewTitles = (home ? featured : orderedTitles).filter(item => episodes(item).some(queue.isPlayable));
       if (!browseQueue.some(item => item.id === previewSelection?.id) &&
@@ -1333,6 +1343,8 @@
         }
         if (event.key === featuredVisibilityKey || event.key === null) {
           featuredHidden = readStore(featuredVisibilityKey, {}).hidden === true;
+          if (!featuredHidden) previews?.thumbnail(null);
+          syncSelectedCards();
           renderHero();
         }
       });
@@ -1341,6 +1353,8 @@
           featuredHidden = id === "hide-featured";
           featuredHovered = false;
           writeStore(featuredVisibilityKey, { hidden: featuredHidden });
+          if (!featuredHidden) previews?.thumbnail(null);
+          syncSelectedCards();
           renderHero();
           $(featuredHidden ? "show-featured" : "hide-featured")?.focus({ preventScroll: true });
         });
@@ -1384,6 +1398,23 @@
         const item = queue.random(browseQueue);
         if (item) play(item, browseQueue, true);
       };
+      $("create-search-channel")?.addEventListener("click", event => {
+        const anchor = event.currentTarget;
+        const alreadyOpen = titleActions.isOpen(anchor);
+        titleActions.close(false);
+        if (alreadyOpen || !browseQueue.length) return;
+        titleActions.openChannelFromResults(anchor, {
+          ids: browseQueue.map(item => item.id),
+          defaultName: query,
+          onCreated(channel) {
+            channels = [...channels.filter(entry => entry.id !== channel.id), channel]
+              .sort((a, b) => a.name.localeCompare(b.name));
+            populateDiscoveryFilters();
+            render();
+            notify(`Created ${channel.name}`);
+          },
+        });
+      });
       window.addEventListener("sanflix:catalog-changed", () => {
         photoBrowser?.invalidateTags();
         load();

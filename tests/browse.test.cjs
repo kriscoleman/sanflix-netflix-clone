@@ -144,6 +144,36 @@ test("hover updates the feature and clicking opens details", async (t) => {
   assert.equal(visible("detail-modal"), true);
 });
 
+test("creating a channel snapshots the filtered episodes in results order", async (t) => {
+  const items = [
+    { id: "first", title: "Coast Film", file: "First.mp4", category: "movie" },
+    { id: "wrong", title: "Mountain Film", file: "Wrong.mp4", category: "movie" },
+    { id: "ep1", title: "Coast Trip", file: "Episode1.mp4", show: "Weekend", season: 1, episode: 1, category: "series" },
+    { id: "ep2", title: "Mountain Trip", file: "Episode2.mp4", show: "Weekend", season: 1, episode: 2, category: "series" },
+    { id: "photo", title: "Coast Portrait", file: "Coast.jpg", media_type: "image" },
+  ];
+  const { w, d, input, click, visible } = await setup(t, { items, modern: true });
+  const fetch = w.fetch;
+  let body;
+  w.fetch = async (url, options) => {
+    if (url !== "/api/admin/channels") return fetch(url, options);
+    assert.equal(options.method, "POST");
+    body = JSON.parse(options.body);
+    return { ok: true, json: async () => ({ id: "channel-id", name: body.name, items: body.item_ids, visible: true }) };
+  };
+  assert.equal(visible("create-search-channel"), false);
+  input("Coast");
+  assert.equal(visible("create-search-channel"), true);
+  click("#create-search-channel");
+  const dialog = d.querySelector('[aria-label="Create channel from results"]');
+  dialog.querySelector("input").value = "Coast Night";
+  dialog.querySelector("form").dispatchEvent(new w.Event("submit", { cancelable: true }));
+  await flush();
+  assert.deepEqual(body, { name: "Coast Night", visible: true, item_ids: ["first", "ep1"] });
+  assert.equal(d.getElementById("search-input").value, "Coast");
+  assert.ok([...d.querySelectorAll("#channel-filter option")].some(option => option.textContent === "Coast Night"));
+});
+
 test("Home starts with the newest video and rotates until paused", async (t) => {
   const items = [
     { id: "old", title: "Oldest Film", file: "media/movies/Old.mp4", category: "movie", added_at: 100 },

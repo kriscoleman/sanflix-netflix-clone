@@ -214,6 +214,42 @@
     }
   }
 
+  function openChannelFromResults(anchor, { ids, defaultName, onCreated }) {
+    const { panel } = mount(anchor, `
+      <header><strong>Create channel</strong><button class="text-button destination-done" type="button">Cancel</button></header>
+      <p class="muted">${ids.length} matching ${ids.length === 1 ? "item" : "items"} will be added in the current order.</p>
+      <form class="destination-form search-channel-form">
+        <input class="form-input" type="text" aria-label="Channel name" placeholder="Channel name" maxlength="100" required>
+        <button class="btn-play" type="submit">Create</button>
+      </form>
+      <p class="destination-status" role="status"></p>`, { trigger: anchor, label: "Create channel from results" });
+    const form = panel.querySelector("form");
+    const input = panel.querySelector("input");
+    const submit = form.querySelector('[type="submit"]');
+    const status = panel.querySelector(".destination-status");
+    input.value = defaultName.slice(0, input.maxLength);
+    input.focus({ preventScroll: true });
+    input.select();
+    form.addEventListener("submit", async event => {
+      event.preventDefault();
+      const name = input.value.trim();
+      if (!name || submit.disabled) return;
+      submit.disabled = true;
+      status.textContent = "";
+      try {
+        const channel = await requestJSON("/api/admin/channels", {
+          method: "POST", body: { name, visible: true, item_ids: ids },
+        });
+        if (panel.isConnected) close();
+        onCreated(channel);
+      } catch (error) {
+        status.textContent = error.message;
+      } finally {
+        submit.disabled = false;
+      }
+    });
+  }
+
   function bindTags(elements, item, options) {
     const { row, reveal, entry, input, add, suggestions, status } = elements;
     const { getTags, loadTags, onChanged, onPaint, tagScope = "video", active = () => row.isConnected } = options;
@@ -343,5 +379,5 @@
     reveal.focus({ preventScroll: true });
   }
 
-  root.SanflixTitleActions = { close, isOpen, listName, openDestinations, bindTags, openTags };
+  root.SanflixTitleActions = { close, isOpen, listName, openDestinations, openChannelFromResults, bindTags, openTags };
 })(window);

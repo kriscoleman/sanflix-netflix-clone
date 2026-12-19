@@ -2,13 +2,14 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
+    <meta name="application-name" content="{{ app_name }}" />
     <meta name="csrf-token" content="{{ csrf_token() }}" />
     <meta
       name="viewport"
       content="width=device-width, initial-scale=1, viewport-fit=cover"
     />
     <meta name="theme-color" content="#0c0e14" />
-    <title>YouTube — FLIXX</title>
+    <title>YouTube — {{ app_name }}</title>
     <link rel="icon" href="/static/favicon.svg" type="image/svg+xml" />
     <link rel="stylesheet" href="/static/style.css" />
     {% include '_appearance_head.html' %}
@@ -17,8 +18,8 @@
   <body class="glass-ui browse-mode">
     <a class="skip-link" href="#content">Skip to YouTube</a>
     <header class="navbar" id="navbar">
-      <a href="/" class="logo" aria-label="FLIXX home"
-        >FLI<span>XX</span></a
+      <a href="/" class="logo" aria-label="{{ app_name }} home"
+        >{{ app_name }}</a
       >
       <nav class="nav-links" aria-label="Main navigation">
         <a href="/" class="nav-link">Home</a
@@ -56,7 +57,7 @@
       </div>
       <aside class="yt-data-note">
         <strong>Your data, your choice.</strong>
-        <p>The TV player streams public videos through your FLIXX computer, without
+        <p>The TV player streams public videos through your {{ app_name }} computer, without
           loading YouTube's advertising player. Internet is still needed. Saved lessons are links, not downloads.
           For tutorials that work without internet, use your <a href="/">shared local library</a>.</p>
         <label><input type="checkbox" id="yt-previews" /> Load thumbnail previews (uses extra data)</label>

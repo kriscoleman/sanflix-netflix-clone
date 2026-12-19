@@ -189,7 +189,7 @@
                     document.getElementById('player-episode-number').textContent = mediaData.episode ? 'Episode ' + mediaData.episode : '';
                     const episodeNumberButton = document.getElementById('btn-episode-numbers');
                     episodeNumberButton.classList.toggle('hidden', !mediaData.episode);
-                    document.title = mediaData.title + ' — SANFLIX';
+                    document.title = mediaData.title + ' — ' + Sanflix.appName;
                     timeTotal.textContent = formatTime(totalDuration);
                     video.poster = mediaData.media_type === 'audio' ? '/static/audio.svg' : '';
                     if (!boundControls) {

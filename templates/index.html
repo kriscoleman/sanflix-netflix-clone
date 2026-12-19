@@ -2,13 +2,14 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
+    <meta name="application-name" content="{{ app_name }}" />
     <meta name="csrf-token" content="{{ csrf_token() }}" />
     <meta
       name="viewport"
       content="width=device-width, initial-scale=1, viewport-fit=cover"
     />
     <meta name="theme-color" content="#0c0e14" />
-    <title>FLIXX — Your next great watch</title>
+    <title>{{ app_name }}</title>
     <meta
       name="description"
       content="Your movies, shows and music. All in one place."
@@ -20,8 +21,8 @@
   <body class="glass-ui">
     <a class="skip-link" href="#content">Skip to library</a>
     <header class="navbar" id="navbar">
-      <a href="/" class="logo" aria-label="FLIXX home"
-        >FLI<span>XX</span></a
+      <a href="/" class="logo" aria-label="{{ app_name }} home"
+        >{{ app_name }}</a
       >
       <nav class="nav-links" aria-label="Main navigation">
         <a href="#all" class="nav-link active" data-filter="all">Home</a
@@ -225,8 +226,8 @@
       <button class="gallery-prev" id="gallery-prev" aria-label="Previous photo">‹</button><img id="gallery-image" alt=""><button class="gallery-next" id="gallery-next" aria-label="Next photo">›</button>
     </div>
     <footer class="footer">
-      {% if modern_ui_available() %}<a href="/interface/modern">Try the new Sanflix</a>{% endif %}
-      <a class="logo" href="/">FLI<span>XX</span></a>
+      {% if modern_ui_available() %}<a href="/interface/modern">Try the modern interface</a>{% endif %}
+      <a class="logo" href="/">{{ app_name }}</a>
       <p>Your library. Your cinema.</p>
       <p class="network-link hidden" id="network-link"></p>
       <div>
@@ -398,7 +399,7 @@
           <p class="muted">Add directories already mounted on this server. Scanning indexes files in place.</p>
           <form id="library-form" class="admin-form manager-form">
             <div><label for="library-name">Library name</label><input class="form-input" id="library-name" maxlength="100" required placeholder="Movies on NAS" /></div>
-            <div><label for="library-path">Mounted path on server</label><input class="form-input" id="library-path" required placeholder="/media/movies" /><small>Use the path as it appears inside the FLIXX container or host process.</small></div>
+            <div><label for="library-path">Mounted path on server</label><input class="form-input" id="library-path" required placeholder="/media/movies" /><small>Use the path as it appears inside the {{ app_name }} container or host process.</small></div>
             <div><label for="library-type">Content type</label><select id="library-type"><option value="mixed">Mixed media</option><option value="movies">Movies</option><option value="series">TV shows</option><option value="videos">General videos</option><option value="music">Music</option><option value="photos">Photos</option><option value="hub">Hub collection</option></select></div>
             <label class="manager-check"><input type="checkbox" id="library-writable" /> Allow explicit file and metadata changes</label>
             <label class="manager-check"><input type="checkbox" id="library-symlinks" /> Allow following symlinks outside this library</label>

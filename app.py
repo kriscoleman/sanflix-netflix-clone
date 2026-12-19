@@ -1,4 +1,4 @@
-"""FLIXX: local browsing, sharing, and persistent media streaming."""
+"""Sanflix: local browsing, sharing, and persistent media streaming."""
 import gzip
 import hashlib
 import ipaddress
@@ -72,6 +72,7 @@ except security_config.ConfigError as _error:
 
 app = Flask(__name__)
 app.config.update(
+    SANFLIX_APP_NAME=os.environ.get('SANFLIX_APP_NAME', '').strip() or 'Sanflix',
     MAX_CONTENT_LENGTH=10 * 1024 ** 3,
     SECRET_KEY=_settings.secret_key,
     SESSION_COOKIE_HTTPONLY=True, SESSION_COOKIE_SAMESITE='Lax',
@@ -115,7 +116,12 @@ def csrf_token():
 DEVELOPER_NAME = 'Santhosh A · @A-Santhosh-Hub'
 DEVELOPER_URL = 'https://github.com/A-Santhosh-Hub'
 
-app.context_processor(lambda: {'csrf_token': csrf_token, 'developer_name': DEVELOPER_NAME, 'developer_url': DEVELOPER_URL})
+app.context_processor(lambda: {
+    'app_name': app.config['SANFLIX_APP_NAME'],
+    'csrf_token': csrf_token,
+    'developer_name': DEVELOPER_NAME,
+    'developer_url': DEVELOPER_URL,
+})
 
 def peer_is_loopback():
     try:
@@ -1532,7 +1538,7 @@ hubroom.init_app(app, SimpleNamespace(
 
 def announce(*, show_local_url=True):
     if show_local_url:
-        print(f'FLIXX - http://localhost:{listen_port()}')
+        print(f"{app.config['SANFLIX_APP_NAME']} - http://localhost:{listen_port()}")
     urls = network_urls()
     if urls:
         print('Other devices on the same Wi-Fi/network can open:')
