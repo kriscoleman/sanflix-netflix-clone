@@ -71,6 +71,9 @@
     };
   }
   async function requestJSON(url, options = {}) {
+    if (options.body && typeof options.body === "object" && !(typeof FormData !== "undefined" && options.body instanceof FormData)) {
+      options = { ...options, headers: { "Content-Type": "application/json", ...(options.headers || {}) }, body: JSON.stringify(options.body) };
+    }
     const response = await fetch(url, {
       ...options,
       headers: { ...csrfHeaders(), ...options.headers },

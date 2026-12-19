@@ -502,7 +502,8 @@
                 const status = document.getElementById('player-manage-status');
                 try {
                     let tag = playerTags.find(candidate => candidate.id === id);
-                    if (!tag && name) { tag = await requestJSON('/api/admin/tags', {method:'POST', body:{name, category:'Custom', color:'#8b7cff'}}); playerTags.push(tag); }
+                    document.getElementById('player-tag-suggestions').classList.add('hidden');
+                    if (!tag && name) { tag = await requestJSON('/api/admin/tags', {method:'POST', body:{name, category:'Custom', color:'#8b7cff', description:''}}); playerTags.push(tag); }
                     if (!tag) return;
                     await requestJSON('/api/admin/tags/assign', {method:'POST', body:{item_id:mediaId, tag_ids:[tag.id], mode:'add'}});
                     mediaData.tags = [...(mediaData.tags || []), tag]; document.getElementById('player-tag-input').value = ''; document.getElementById('player-tag-suggestions').classList.add('hidden'); renderPlayerTags();

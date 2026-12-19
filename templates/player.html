@@ -386,12 +386,13 @@
         &times;
       </button>
       <h3 id="meta-title">Video Info</h3>
-      <div id="meta-items"></div>
-      <section class="player-manage-tools"><h4>Labels</h4>
-        <div id="player-tags" class="label-chip-row"></div>
-        <div class="label-entry"><input id="player-tag-input" class="form-input" placeholder="Search or create a label…" autocomplete="off"><button id="player-tag-add" type="button" aria-label="Add label">+</button><div id="player-tag-suggestions" class="label-suggestions hidden"></div></div>
-        <label for="player-rename">Filename</label><input id="player-rename" class="form-input" aria-label="Filename"><button class="btn-info" id="player-rename-btn" type="button">Save filename</button>
+      <section class="player-manage-tools"><div id="player-tags" class="label-chip-row"></div>
+        <div class="label-entry"><input id="player-tag-input" class="form-input" placeholder="Add a label…" autocomplete="off"><button id="player-tag-add" type="button" aria-label="Add label">+</button><div id="player-tag-suggestions" class="label-suggestions hidden"></div></div>
         <div id="player-manage-status" role="status"></div>
+      </section>
+      <div id="meta-items"></div>
+      <section class="player-manage-tools"><h4>File</h4>
+        <label for="player-rename">Filename</label><input id="player-rename" class="form-input" aria-label="Filename"><button class="btn-info" id="player-rename-btn" type="button">Save filename</button>
       </section>
       <p class="site-credit">Made by {% include '_credit.html' %}</p>
     </div>
