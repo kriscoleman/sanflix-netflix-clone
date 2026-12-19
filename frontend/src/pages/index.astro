@@ -3,6 +3,7 @@ import Shell from "../layouts/Shell.astro";
 import Header from "../components/Header.astro";
 import Footer from "../components/Footer.astro";
 import Icon from "../components/Icon.astro";
+import PreviewSound from "../components/PreviewSound.astro";
 import Shelf from "../components/Shelf.astro";
 import BrowseDialogs from "../components/BrowseDialogs.astro";
 import ManagementDialogs from "../components/ManagementDialogs.astro";
@@ -44,6 +45,11 @@ const shelves = [
         </div>
       </div>
       <div class="hero-pagination hidden" id="hero-pagination">
+        <PreviewSound id="hero-preview-sound" />
+        <button type="button" class="icon-button hidden" id="hero-rotation" data-paused="false" aria-label="Pause featured rotation" title="Pause featured rotation">
+          <Icon name="pause-solid" class="rotation-pause" />
+          <Icon name="play-solid" class="rotation-resume" />
+        </button>
         <span id="hero-position"></span>
         <button type="button" class="icon-button" id="hero-prev" aria-label="Previous featured title"><Icon name="chevron-left" /></button>
         <button type="button" class="icon-button" id="hero-next" aria-label="Next featured title"><Icon name="chevron-right" /></button>

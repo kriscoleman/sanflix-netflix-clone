@@ -1,8 +1,8 @@
-/* Keep one muted preview active in the featured area or title details. */
+/* Keep one preview active in the featured area or title details. */
 (function (root) {
   "use strict";
 
-  function createClip(unavailable) {
+  function createClip(unavailable, updateSound) {
     const video = document.createElement("video");
     video.className = "browse-preview";
     video.muted = true;
@@ -13,6 +13,12 @@
     video.setAttribute("aria-hidden", "true");
     video.tabIndex = -1;
     let current, timer;
+    let preferredMuted = true, playAttempt = 0;
+
+    function mute(value) {
+      video.defaultMuted = video.muted = value;
+      updateSound(value);
+    }
 
     function stop() {
       clearTimeout(timer);
@@ -23,6 +29,23 @@
       video.load();
       video.classList.remove("is-playing");
       video.remove();
+      mute(preferredMuted);
+    }
+
+    function play(candidate) {
+      if (current !== candidate) return;
+      if (!video.isConnected) {
+        candidate.target.append(video);
+        video.src = `/preview/${encodeURIComponent(candidate.item.id)}`;
+      }
+      const attempt = ++playAttempt;
+      video.play().catch(error => {
+        if (current !== candidate || attempt !== playAttempt) return;
+        if (!video.muted && error.name === "NotAllowedError") {
+          mute(true);
+          play(candidate);
+        } else stop();
+      });
     }
 
     video.addEventListener("playing", () => video.classList.add("is-playing"));
@@ -34,27 +57,40 @@
 
     return {
       stop,
+      get muted() { return video.muted; },
+      setMuted(value, immediate = false) {
+        preferredMuted = value;
+        mute(value);
+        if (current && (immediate || video.isConnected)) {
+          clearTimeout(timer);
+          play(current);
+        }
+      },
       show(candidate, delay) {
         if (!candidate?.item || unavailable.has(candidate.item.id)) return stop();
         if (current?.target === candidate.target && current.item.id === candidate.item.id) return;
         stop();
         current = candidate;
-        timer = setTimeout(() => {
-          candidate.target.append(video);
-          video.src = `/preview/${encodeURIComponent(candidate.item.id)}`;
-          video.play().catch(() => {
-            if (current === candidate) stop();
-          });
-        }, delay);
+        mute(preferredMuted);
+        timer = setTimeout(() => play(candidate), delay);
       },
     };
   }
 
-  function create(hero, toggle) {
+  function create(hero, toggle, heroSound, detailSound) {
     const motion = root.matchMedia("(prefers-reduced-motion: reduce)");
     const preference = "sanflix_autoplay_previews";
+    const soundPreference = "sanflix_preview_sound";
+    const soundButtons = [heroSound, detailSound];
     const unavailable = new Set();
-    const primary = createClip(unavailable);
+    const primary = createClip(unavailable, muted => {
+      const label = muted ? "Unmute preview" : "Mute preview";
+      for (const button of soundButtons) {
+        button.dataset.muted = String(muted);
+        button.setAttribute("aria-label", label);
+        button.title = label;
+      }
+    });
     let heroItem = null, selected = false, detail = null;
     let heroVisible = false, detailVisible = false, paused = false;
 
@@ -68,7 +104,10 @@
     }
 
     function update() {
-      if (paused || !enabled() || document.hidden) return stop();
+      const autoplay = enabled();
+      heroSound.classList.toggle("hidden", !autoplay || !heroItem);
+      detailSound.classList.toggle("hidden", !autoplay || !detail?.item);
+      if (paused || !autoplay || document.hidden) return stop();
       const feature = heroVisible && !hero.closest(".hidden, [hidden]") && heroItem
         ? { target: hero, item: heroItem } : null;
       const candidate = detail ? (detailVisible ? detail : null) : feature;
@@ -80,16 +119,28 @@
       update();
     }
 
+    function syncSound() {
+      primary.setMuted(root.Sanflix.readStore(soundPreference, {}).muted !== false);
+    }
+
     toggle.addEventListener("click", () => {
       root.Sanflix.writeStore(preference, { enabled: !enabled() });
       syncPreference();
     });
+    for (const button of soundButtons) {
+      button.addEventListener("click", () => {
+        const muted = !primary.muted;
+        root.Sanflix.writeStore(soundPreference, { muted });
+        primary.setMuted(muted, true);
+      });
+    }
     motion.addEventListener("change", syncPreference);
     document.addEventListener("visibilitychange", update);
     root.addEventListener("pagehide", stop);
     root.addEventListener("pageshow", update);
     root.addEventListener("storage", event => {
       if (event.key === preference || event.key === null) syncPreference();
+      if (event.key === soundPreference || event.key === null) syncSound();
     });
     let observer;
     if ("IntersectionObserver" in root) {
@@ -106,6 +157,7 @@
       heroVisible = true;
     }
     syncPreference();
+    syncSound();
 
     return {
       feature(item, hovered = false) {

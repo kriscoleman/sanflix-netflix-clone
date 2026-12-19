@@ -18,8 +18,9 @@
   const titleActions = window.SanflixTitleActions;
   let browseQueue = [], previews, featuredChannel, lastSpotlight;
   let previewSelection = null, previewTitles = [];
-  let featuredTimer = null, featuredHovered = false;
+  let featuredTimer = null, featuredHovered = false, featuredPaused = false;
   const featuredInterval = 30_000;
+  const featuredRotationKey = "sanflix_featured_rotation";
   const gridSelector = "[data-carousel-key], .card-slider, .card-grid";
   let mediaById = new Map();
   let media = [],
@@ -799,8 +800,18 @@
     featuredTimer = null;
   }
 
+  function setFeaturedPaused(paused) {
+    featuredPaused = paused;
+    const button = $("hero-rotation");
+    const label = paused ? "Resume featured rotation" : "Pause featured rotation";
+    button.dataset.paused = String(paused);
+    button.setAttribute("aria-label", label);
+    button.title = label;
+    scheduleFeaturedRotation();
+  }
+
   function scheduleFeaturedRotation(restart = false) {
-    if (!modern || document.hidden || failed || !document.body.classList.contains("home-catalog") ||
+    if (!modern || document.hidden || failed || featuredPaused || !document.body.classList.contains("home-catalog") ||
         previewTitles.length < 2 || featuredHovered || $("hero").contains(document.activeElement)) {
       stopFeaturedRotation();
       return;
@@ -906,8 +917,13 @@
     $("hero-info").onclick = event => openModal(item, channelQueue, event.currentTarget);
     $("hero-position").textContent =
       `${String(heroIndex + 1).padStart(2, "0")} / ${String(items.length).padStart(2, "0")}`;
-    $("hero-pagination").classList.toggle("hidden", Boolean(selected) || items.length < 2);
-    if (modern) scheduleFeaturedRotation(spotlightChanged);
+    const hideNavigation = Boolean(selected) || items.length < 2;
+    if (modern) {
+      $("hero-pagination").classList.remove("hidden");
+      for (const id of ["hero-position", "hero-prev", "hero-next"]) $(id).classList.toggle("hidden", hideNavigation);
+      $("hero-rotation").classList.toggle("hidden", !document.body.classList.contains("home-catalog") || previewTitles.length < 2);
+      scheduleFeaturedRotation(spotlightChanged);
+    } else $("hero-pagination").classList.toggle("hidden", hideNavigation);
   }
   function updateModalFavorite() {
     if (!modalItem) return;
@@ -1243,9 +1259,20 @@
       });
       window.addEventListener("storage", event => {
         if (event.key === gridKey || event.key === null) applyGridSize();
+        if (event.key === featuredRotationKey || event.key === null) {
+          setFeaturedPaused(readStore(featuredRotationKey, {}).paused === true);
+        }
       });
       applyGridSize();
-      previews = window.SanflixPreviews.create($("hero-bg"), $("autoplay-previews"));
+      $("hero-rotation").addEventListener("click", () => {
+        const paused = !featuredPaused;
+        writeStore(featuredRotationKey, { paused });
+        setFeaturedPaused(paused);
+      });
+      setFeaturedPaused(readStore(featuredRotationKey, {}).paused === true);
+      previews = window.SanflixPreviews.create(
+        $("hero-bg"), $("autoplay-previews"), $("hero-preview-sound"), $("detail-preview-sound"),
+      );
       const hero = $("hero");
       const setFeaturedHovered = value => event => {
         if (event.pointerType !== "mouse" && event.pointerType !== "pen") return;

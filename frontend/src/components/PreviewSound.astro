@@ -1,0 +1,9 @@
+---
+import Icon from "./Icon.astro";
+
+const { id, className = "icon-button" } = Astro.props;
+---
+<button id={id} class:list={["preview-sound", "hidden", className]} type="button" data-muted="true" aria-label="Unmute preview" title="Unmute preview">
+  <Icon name="speaker-x-mark" class="sound-muted" />
+  <Icon name="speaker-wave" class="sound-playing" />
+</button>

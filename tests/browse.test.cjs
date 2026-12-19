@@ -144,7 +144,7 @@ test("hover updates the feature and clicking opens details", async (t) => {
   assert.equal(visible("detail-modal"), true);
 });
 
-test("Home starts with the newest video and rotates while its featured area is idle", async (t) => {
+test("Home starts with the newest video and rotates until paused", async (t) => {
   const items = [
     { id: "old", title: "Oldest Film", file: "media/movies/Old.mp4", category: "movie", added_at: 100 },
     { id: "new", title: "Newest Film", file: "media/movies/New.mp4", category: "movie", added_at: 300 },
@@ -189,8 +189,69 @@ test("Home starts with the newest video and rotates while its featured area is i
   assert.equal(title(), "Oldest Film");
   advance();
   assert.equal(title(), "Newest Film");
+  const rotation = d.getElementById("hero-rotation");
+  rotation.click();
+  assert.equal(rotation.getAttribute("aria-label"), "Resume featured rotation");
+  assert.equal(advance, undefined);
+  assert.deepEqual(JSON.parse(w.localStorage.getItem("sanflix_featured_rotation")), { paused: true });
+  d.getElementById("hero-next").click();
+  assert.equal(title(), "Another Film");
+  assert.equal(advance, undefined);
+  rotation.click();
+  assert.equal(rotation.getAttribute("aria-label"), "Pause featured rotation");
+  assert.equal(typeof advance, "function");
   input("Another");
   assert.equal(advance, undefined);
+});
+
+test("preview sound remembers the choice and falls back if audible autoplay is blocked", async (t) => {
+  const dom = new JSDOM('<div id="hero"></div><button id="autoplay"></button><button id="hero-sound"></button><button id="detail-sound"></button>', {
+    url: "http://localhost/", runScripts: "outside-only", pretendToBeVisual: true,
+  });
+  t.after(() => dom.window.close());
+  const w = dom.window;
+  const d = w.document;
+  w.matchMedia = () => ({ matches: false, addEventListener() {} });
+  const browserTimeout = w.setTimeout.bind(w);
+  w.setTimeout = (callback, delay) => browserTimeout(callback, delay === 650 ? 0 : delay);
+  let blocked = false;
+  w.HTMLMediaElement.prototype.play = function () {
+    return blocked && !this.muted
+      ? Promise.reject(new w.DOMException("A gesture is required", "NotAllowedError")) : Promise.resolve();
+  };
+  w.HTMLMediaElement.prototype.pause = w.HTMLMediaElement.prototype.load = () => {};
+  for (const file of ["common.js", "playback-queue.js", "browse-previews.js"])
+    w.eval(fs.readFileSync(path.join(root, "static", file), "utf8"));
+  const hero = d.getElementById("hero");
+  const sound = d.getElementById("hero-sound");
+  const controller = w.SanflixPreviews.create(hero, d.getElementById("autoplay"), sound, d.getElementById("detail-sound"));
+  const feature = id => controller.feature({ id, file: `${id}.mp4` });
+  const preview = () => hero.querySelector("video");
+  const waitForPreview = () => new Promise(resolve => w.setTimeout(resolve, 10));
+
+  feature("first");
+  await waitForPreview();
+  assert.equal(preview().muted, true);
+  assert.equal(sound.getAttribute("aria-label"), "Unmute preview");
+  sound.click();
+  assert.equal(preview().muted, false);
+  assert.deepEqual(JSON.parse(w.localStorage.getItem("sanflix_preview_sound")), { muted: false });
+
+  feature("second");
+  await waitForPreview();
+  assert.equal(preview().muted, false);
+  blocked = true;
+  feature("third");
+  await waitForPreview();
+  assert.equal(preview().muted, true);
+  assert.equal(sound.getAttribute("aria-label"), "Unmute preview");
+  assert.deepEqual(JSON.parse(w.localStorage.getItem("sanflix_preview_sound")), { muted: false });
+  blocked = false;
+  sound.click();
+  assert.equal(preview().muted, false);
+  sound.click();
+  assert.equal(preview().muted, true);
+  assert.deepEqual(JSON.parse(w.localStorage.getItem("sanflix_preview_sound")), { muted: true });
 });
 
 test("thumbnail size is applied to the grid and remembered", async (t) => {
