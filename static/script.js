@@ -43,6 +43,7 @@
     music: "Music",
     video: "Videos",
     photo: "Photos",
+    channels: "Channels",
     hub: "Collections",
     favorites: "My List",
   };
@@ -238,6 +239,21 @@
     }
     notify(remove ? "Removed from My List" : "Added to My List");
   }
+  function openDestinationPicker(item, anchor) {
+    document.querySelector(".destination-picker")?.remove();
+    const ids = episodes(item).map(ep => ep.id);
+    favorites = [...new Set([...favorites, ...ids])]; writeStore("sanflix_favorites", favorites);
+    const cardButton = anchor.closest(".media-card")?.querySelector(".card-fav");
+    if (cardButton) { cardButton.classList.add("active"); cardButton.setAttribute("aria-pressed", "true"); }
+    const picker = document.createElement("div"); picker.className = "destination-picker";
+    picker.innerHTML = `<strong>Add to…</strong><input class="form-input" type="search" placeholder="Search lists and channels" aria-label="Search destinations"><div class="destination-options"></div><div class="destination-status" role="status"></div>`;
+    document.body.appendChild(picker);
+    const rect=anchor.getBoundingClientRect(); picker.style.left=`${Math.max(8,Math.min(rect.left,innerWidth-300))}px`; picker.style.top=`${Math.max(8,Math.min(rect.bottom+6,innerHeight-260))}px`;
+    const render = () => { const q=picker.querySelector("input").value.trim().toLocaleLowerCase(); const options=[{id:"my-list",name:"My List",selected:ids.some(id=>favorites.includes(id)),type:"local"},...channels.filter(channel=>channel.visible).map(channel=>({id:channel.id,name:channel.name,selected:ids.some(id=>(channel.items||[]).includes(id)),type:"channel"}))].filter(dest=>dest.name.toLocaleLowerCase().includes(q)); picker.querySelector(".destination-options").innerHTML=options.map(dest=>`<label><input type="checkbox" data-destination="${esc(dest.id)}" ${dest.selected?"checked":""}>${esc(dest.name)}${dest.type==="local"?" <small>Personal list</small>":""}</label>`).join("")||'<span class="muted">No matching destinations.</span>'; };
+    render(); picker.querySelector("input").addEventListener("input",render);
+    picker.addEventListener("change",async event=>{const input=event.target.closest("[data-destination]");if(!input)return;const id=input.dataset.destination;if(id==="my-list"){if(input.checked)favorites=[...new Set([...favorites,...ids])];else favorites=favorites.filter(value=>!ids.includes(value));writeStore("sanflix_favorites",favorites);render();return;}const channel=channels.find(value=>value.id===id);if(!channel)return;const set=new Set(channel.items||[]);ids.forEach(value=>input.checked?set.add(value):set.delete(value));try{await requestJSON(`/api/admin/channels/${encodeURIComponent(id)}/items`,{method:"PUT",body:{item_ids:[...set]}});channel.items=[...set];}catch(error){input.checked=!input.checked;picker.querySelector(".destination-status").textContent=error.message;}});
+    const outside=event=>{if(!picker.contains(event.target)&&!anchor.contains(event.target)){picker.remove();document.removeEventListener("pointerdown",outside);}}; setTimeout(()=>document.addEventListener("pointerdown",outside),0);
+  }
   function cardArt(item) {
     if (isPhoto(item)) return { src: item.file ? `stream/${item.file}` : null, fit: true };
     if (item.backdrop) return { src: item.backdrop, fit: false };
@@ -269,7 +285,7 @@
       .addEventListener("click", () => play(item));
     card
       .querySelector(".card-fav")
-      .addEventListener("click", () => toggleFavorite(item));
+      .addEventListener("click", (event) => openDestinationPicker(item,event.currentTarget));
     if (isPhoto(item)) {
       card.querySelector(".card-play-btn").classList.add("hidden");
       card.querySelector(".card-fav").classList.add("hidden");
@@ -449,6 +465,16 @@
     photos.forEach(item => { const key = `${item.library_name || "Photos"}/${String(item.relative_path || item.filename).split("/").slice(0,-1).join("/")}`; if (!albums.has(key)) albums.set(key, []); albums.get(key).push(item); });
     [...albums].forEach(([name, items]) => { const group = document.createElement("section"); group.className = "photo-album"; group.innerHTML = `<header><h3>${esc(name.split("/").filter(Boolean).pop() || "Library root")}</h3><button type="button" class="btn-info">Open folder & subfolders (${items.length})</button></header><div class="photo-grid"></div>`; group.querySelector("button").onclick = () => { const first = items[0], folder = String(first.relative_path || first.filename).split("/").slice(0,-1).join("/"); const recursive = photos.filter(photo => photo.library_id === first.library_id && (folder ? String(photo.relative_path || photo.filename).startsWith(folder + "/") : true)).sort((a,b) => String(a.relative_path || a.filename).localeCompare(String(b.relative_path || b.filename))); openGallery(recursive, first.id); }; const grid = group.querySelector(".photo-grid"); items.forEach(item => { const card=createCard(item); const check=document.createElement("input"); check.type="checkbox"; check.className="photo-select"; check.value=item.id; check.setAttribute("aria-label",`Select ${item.filename} to move`); card.querySelector(".card-thumbnail").appendChild(check); grid.appendChild(card); }); photoHost.appendChild(group); });
     $("photos-section").classList.toggle("hidden", !photos.length || (filter !== "all" && filter !== "photo"));
+    const channelHost = $("channels-page"); channelHost.innerHTML = "";
+    channels.filter(channel => channel.visible).forEach(channel => {
+      const items = (channel.items || []).map(id => media.find(item => item.id === id)).filter(Boolean);
+      if (!items.length) return;
+      const section = document.createElement("section"); section.className = "channel-preview";
+      section.innerHTML = `<header><h3>${esc(channel.name)}</h3><p>${esc(channel.description || "")}</p></header><div class="channel-preview-row"></div>`;
+      items.forEach(item => section.querySelector(".channel-preview-row").appendChild(createCard(item)));
+      channelHost.appendChild(section);
+    });
+    $("channels-section").classList.toggle("hidden", !channels.length || (filter !== "all" && filter !== "channels"));
     row(
       "history",
       history
@@ -462,7 +488,7 @@
         ? list
         : filter === "all"
           ? titles
-          : filter === "photo" ? media.filter(isPhoto) : titles.filter((m) => m.category === filter);
+          : filter === "photo" ? media.filter(isPhoto) : filter === "channels" ? channels.flatMap(channel => (channel.items || []).map(id => media.find(item => item.id === id)).filter(Boolean)) : titles.filter((m) => m.category === filter);
     if (searching) {
       visible = visible.filter(matchesDiscovery);
       $("search-grid").innerHTML = "";
@@ -731,13 +757,13 @@
   }
   document.addEventListener("DOMContentLoaded", () => {
     const tabPrefsKey = "sanflix_visible_tabs_v2";
-    const tabLinks = [...new Map([...document.querySelectorAll(".nav-link[data-filter]")].map(link => [link.dataset.filter, link])).values()];
+    const tabLinks = [...new Map([...document.querySelectorAll(".nav-link[data-filter],.nav-link[data-tab-key]")].map(link => [link.dataset.filter || link.dataset.tabKey, link])).values()];
     let tabPrefs = {}; try { tabPrefs = JSON.parse(localStorage.getItem(tabPrefsKey) || "{}"); } catch (_) {}
     const tabNamesKey = "sanflix_tab_names_v1";
     let tabNames = {}; try { tabNames = JSON.parse(localStorage.getItem(tabNamesKey) || "{}"); } catch (_) {}
     const options = $("tab-settings-options");
     tabLinks.forEach(link => {
-      const key = link.dataset.filter, defaultName = link.textContent.trim(), links = [...document.querySelectorAll(`.nav-link[data-filter="${key}"]`)];
+      const key = link.dataset.filter || link.dataset.tabKey, isRoute = Boolean(link.dataset.filter), defaultName = link.textContent.trim(), links = isRoute ? [...document.querySelectorAll(`.nav-link[data-filter="${key}"]`)] : [...document.querySelectorAll(`.nav-link[data-tab-key="${key}"]`)];
       if (tabNames[key]) links.forEach(node => { node.textContent = tabNames[key]; });
       const row = document.createElement("div"); row.className = "tab-setting-option";
       row.innerHTML = `<label><input type="checkbox" ${tabPrefs[key] === false ? "" : "checked"}> Show</label><input class="form-input tab-name-input" aria-label="${esc(defaultName)} tab name" maxlength="24" value="${esc(tabNames[key] || defaultName)}">`;

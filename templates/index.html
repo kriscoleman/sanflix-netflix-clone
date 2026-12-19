@@ -30,11 +30,12 @@
         ><a href="#music" class="nav-link" data-filter="music">Music</a
         ><a href="#video" class="nav-link" data-filter="video">Videos</a
         ><a href="#photo" class="nav-link" data-filter="photo">Photos</a
+        ><a href="#channels" class="nav-link" data-filter="channels">Channels</a
         ><a href="#hub" class="nav-link" data-filter="hub">Collections</a
         ><a href="#favorites" class="nav-link" data-filter="favorites"
           >My List</a
-        ><a href="/youtube" class="nav-link">YouTube</a
-        ><a href="/hub" class="nav-link">Hub</a>
+        ><a href="/youtube" class="nav-link configurable-tab" data-tab-key="youtube">YouTube</a
+        ><a href="/hub" class="nav-link configurable-tab" data-tab-key="hub-page">Hub</a>
       </nav>
       <div class="nav-right">
         <button class="nav-link tab-settings-button" id="tab-settings-button" type="button" aria-label="Configure tabs" title="Configure tabs">⚙</button>
@@ -85,6 +86,7 @@
       ><a href="#music" class="nav-link" data-filter="music">Music</a
       ><a href="#video" class="nav-link" data-filter="video">Videos</a
       ><a href="#photo" class="nav-link" data-filter="photo">Photos</a
+      ><a href="#channels" class="nav-link" data-filter="channels">Channels</a
       ><a href="#hub" class="nav-link" data-filter="hub">Collections</a>
     </nav>
     <div class="tab-settings-modal hidden" id="tab-settings-modal" role="dialog" aria-modal="true" aria-labelledby="tab-settings-title"><div class="tab-settings-card"><button id="tab-settings-close" class="modal-close" type="button" aria-label="Close tab settings">×</button><h2 id="tab-settings-title">Configure tabs</h2><p>Choose which sections appear in navigation.</p><div id="tab-settings-options"></div></div></div>
@@ -201,6 +203,7 @@
         <div class="card-slider" id="videos-grid"></div>
       </section>
       <section class="content-row hidden photo-library" id="photos-section"><h2 class="row-title">Photos</h2><div id="photos-albums"></div></section>
+      <section class="content-row hidden channel-library" id="channels-section"><h2 class="row-title">Channels</h2><div id="channels-page"></div></section>
       <section class="content-row hidden" id="collections-section">
         <h2 class="row-title">Curated collections</h2>
         <div class="card-slider" id="collections-grid"></div>
@@ -243,12 +246,13 @@
       ><a class="nav-link" href="#favorites" data-filter="favorites"
         ><svg viewBox="0 0 24 24"><path d="M6 3h12v19l-6-4-6 4Z" /></svg
         ><span>My List</span></a
-      ><a class="nav-link" href="/youtube"
+      ><a class="nav-link" href="#channels" data-filter="channels"><span>Channels</span></a
+      ><a class="nav-link configurable-tab" data-tab-key="youtube" href="/youtube"
         ><svg viewBox="0 0 24 24">
           <rect x="3" y="6" width="18" height="12" rx="4" />
           <path d="m10 9.5 5 2.5-5 2.5Z" /></svg
         ><span>YouTube</span></a
-      ><a class="nav-link" href="/hub"
+      ><a class="nav-link configurable-tab" data-tab-key="hub-page" href="/hub"
         ><svg viewBox="0 0 24 24">
           <rect x="6" y="2.5" width="12" height="19" rx="3" />
           <path d="m10.5 9 4 2.5-4 2.5Z" /></svg
