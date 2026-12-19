@@ -722,7 +722,7 @@
     } catch (_) {}
   }
   document.addEventListener("DOMContentLoaded", () => {
-    const tabPrefsKey = "sanflix_visible_tabs_v1";
+    const tabPrefsKey = "sanflix_visible_tabs_v2";
     const tabLinks = [...new Map([...document.querySelectorAll(".nav-link[data-filter]")].map(link => [link.dataset.filter, link])).values()];
     let tabPrefs = {}; try { tabPrefs = JSON.parse(localStorage.getItem(tabPrefsKey) || "{}"); } catch (_) {}
     const tabNamesKey = "sanflix_tab_names_v1";
