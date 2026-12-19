@@ -66,11 +66,14 @@ const fixtures = [
   },
 ];
 const flush = () => new Promise((resolve) => setImmediate(resolve));
-async function setup(t, { items = fixtures, stored = {}, fail = false } = {}) {
+async function setup(t, { items = fixtures, stored = {}, fail = false, modern = false } = {}) {
   const errors = [];
   const console = new VirtualConsole();
   console.on("jsdomError", (error) => errors.push(error));
-  const dom = new JSDOM(html, {
+  const template = modern ? execFileSync(PYTHON, ["-c",
+    "from app import app\nfrom modern_ui import render_page\napp.config['SANFLIX_UI'] = 'modern'\nwith app.test_request_context('/'):\n print(render_page('index'))",
+  ], { cwd: root, encoding: "utf8", env: { ...process.env, PYTHONIOENCODING: "utf-8" } }) : html;
+  const dom = new JSDOM(template, {
     url: "http://localhost/",
     runScripts: "outside-only",
     pretendToBeVisual: true,
@@ -84,16 +87,17 @@ async function setup(t, { items = fixtures, stored = {}, fail = false } = {}) {
     else w.addEventListener("load", resolve, { once: true });
   });
   w.scrollTo = () => {};
-  w.matchMedia = () => ({ matches: false });
+  w.matchMedia = () => ({ matches: modern, addEventListener() {} });
   let shouldFail = fail;
-  w.fetch = async () => ({
+  w.fetch = async (url) => ({
     ok: !shouldFail,
     status: shouldFail ? 503 : 200,
-    json: async () => (shouldFail ? { error: "Offline" } : items),
+    json: async () => (shouldFail ? { error: "Offline" } : url === "/api/media" ? items : []),
   });
   for (const [key, value] of Object.entries(stored))
     w.localStorage.setItem(key, JSON.stringify(value));
-  for (const file of ["common.js", "appearance.js", "script.js", "admin.js"])
+  const previews = modern ? ["playback-queue.js", "browse-previews.js"] : [];
+  for (const file of ["common.js", "appearance.js", ...previews, "script.js", "admin.js"])
     w.eval(fs.readFileSync(path.join(root, "static", file), "utf8"));
   d.dispatchEvent(new w.Event("DOMContentLoaded"));
   await flush();
@@ -116,6 +120,29 @@ async function setup(t, { items = fixtures, stored = {}, fail = false } = {}) {
     visible: (id) => !d.getElementById(id).classList.contains("hidden"),
   };
 }
+test("video cards update the featured preview while details remain a separate action", async (t) => {
+  const items = [
+    { id: "first", title: "First Film", file: "media/movies/First.mp4", category: "movie" },
+    { id: "second", title: "Second Film", file: "media/movies/Second.mp4", category: "movie" },
+  ];
+  const { d, click, visible } = await setup(t, { items, modern: true });
+  const grid = d.getElementById("movies-grid");
+  assert.equal(grid.className, "card-grid");
+  const second = grid.querySelector('[data-id="second"] .card-open');
+  second.click();
+  assert.equal(d.getElementById("hero-title").textContent, "Second Film");
+  assert.equal(second.getAttribute("aria-pressed"), "true");
+  assert.equal(visible("detail-modal"), false);
+  const first = grid.querySelector('[data-id="first"] .card-open');
+  first.click();
+  assert.equal(d.getElementById("hero-title").textContent, "First Film");
+  assert.equal(second.getAttribute("aria-pressed"), "false");
+  assert.equal(first.getAttribute("aria-pressed"), "true");
+  assert.equal(visible("hero-play"), true);
+  click("#hero-info");
+  assert.equal(d.getElementById("modal-title").textContent, "First Film");
+  assert.equal(visible("detail-modal"), true);
+});
 test("series are grouped, episodes sort numerically, and source filenames remain intact", async (t) => {
   const { w, d, click } = await setup(t);
   assert.equal(d.querySelectorAll("#series-grid .media-card").length, 1);

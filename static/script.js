@@ -16,6 +16,8 @@
   const modern = document.body.classList.contains("modern-ui");
   const queue = window.SanflixQueue;
   let browseQueue = [], previews, featuredChannel, lastSpotlight;
+  let previewSelection = null, previewTitles = [];
+  const gridSelector = "[data-carousel-key], .card-slider, .card-grid";
   let mediaById = new Map();
   let media = [],
     titles = [],
@@ -113,6 +115,7 @@
       selectedTags,
       tagMatch,
       scrollY: window.scrollY,
+      previewSelection,
       carouselScroll: Object.fromEntries([...carouselPositions()].filter(([, left]) => left > 0)),
       searchOpen: $("search-container").classList.contains("active"),
       savedAt: Date.now(),
@@ -146,6 +149,7 @@
     selectedChannel = String(state.selectedChannel || "");
     selectedTags = Array.isArray(state.selectedTags) ? state.selectedTags.map(String) : [];
     tagMatch = state.tagMatch === "all" ? "all" : "any";
+    if (modern && typeof state.previewSelection?.id === "string") previewSelection = state.previewSelection;
     pendingBrowseRestore = state;
   }
   function restoreBrowsePosition() {
@@ -274,7 +278,7 @@
     if (value) favorites.push(title.id);
     writeStore("sanflix_favorites", favorites);
   }
-  function cardControl(anchor, selector, slider = anchor?.closest("[data-carousel-key], .card-slider"), id = anchor?.closest(".media-card")?.dataset.id) {
+  function cardControl(anchor, selector, slider = anchor?.closest(gridSelector), id = anchor?.closest(".media-card")?.dataset.id) {
     const key = slider?.dataset.carouselKey;
     const host = key ? [...document.querySelectorAll("[data-carousel-key]")].find(node => node.dataset.carouselKey === key)
       : (slider?.id && $(slider.id)) || document;
@@ -282,7 +286,7 @@
   }
   function openDestinationPicker(item, anchor) {
     const trigger = anchor;
-    const origin = anchor.closest("[data-carousel-key], .card-slider");
+    const origin = anchor.closest(gridSelector);
     const wasOpen = anchor.getAttribute("aria-expanded") === "true";
     closeDestinationPicker?.(false);
     if (wasOpen) return;
@@ -441,7 +445,8 @@
     if (item.poster) return { src: item.poster, fit: true };
     return { src: item.thumbnail, fit: false };
   }
-  function createCard(item, continuing = false, items) {
+  function createCard(item, continuing = false, channel) {
+    const items = channel?.items;
     const card = document.createElement("article");
     card.className = "media-card";
     card.dataset.id = item.id;
@@ -466,7 +471,7 @@
     const quality = qualityLabel(item);
     card.innerHTML = `
       <div class="card-thumbnail${art.fit ? " poster-fit" : ""}"${art.fit ? ` style="--art:url('${pathURL("/", art.src)}')"` : ""}>
-        <button class="card-open" aria-label="More info about ${esc(title)}">
+        <button class="card-open" aria-label="${isPhoto(item) ? "Open photo" : modern ? "Preview" : "More info about"} ${esc(title)}" ${modern && !isPhoto(item) ? 'aria-controls="hero" aria-pressed="false"' : ""}>
           <span class="placeholder-thumb">${item.media_type === "audio" ? "♫" : "S"}</span>
           ${art.src ? `<img src="${pathURL("/", art.src)}" alt="" loading="lazy" decoding="async">` : ""}
           <span class="card-shade"></span><span class="card-image-title">${esc(title)}</span>
@@ -487,7 +492,11 @@
       </div>`;
     const open = card.querySelector(".card-open");
     previews?.card(open, playable(item));
-    const show = () => isPhoto(item) ? openGallery(photoAlbum(item), item.id) : openModal(item, items, open);
+    const show = () => {
+      if (isPhoto(item)) openGallery(photoAlbum(item), item.id);
+      else if (modern) selectPreview(item, channel);
+      else openModal(item, items, open);
+    };
     open.addEventListener("click", show);
     card
       .querySelector(".card-title")
@@ -631,6 +640,7 @@
   }
 
   function spotlightChannel(channel) {
+    previewSelection = null;
     filter = "channels";
     selectedChannel = channel.id;
     window.history.replaceState(null, "", "#channels");
@@ -639,12 +649,24 @@
     window.scrollTo({ top: 0, behavior: "instant" });
   }
 
+  function selectPreview(item, channel) {
+    previewSelection = { id: item.id, grouped: Boolean(item.episodes), channelId: channel?.id };
+    syncSelectedCards();
+    renderHero();
+  }
+
+  function syncSelectedCards() {
+    for (const button of document.querySelectorAll('.card-open[aria-controls="hero"]')) {
+      button.setAttribute("aria-pressed", String(button.closest(".media-card").dataset.id === previewSelection?.id));
+    }
+  }
+
   function carouselPositions() {
     return new Map([...document.querySelectorAll(".card-slider")]
       .map(slider => [slider.dataset.carouselKey || slider.id, slider.scrollLeft]));
   }
   function render() {
-    const positions = carouselPositions();
+    const positions = modern ? null : carouselPositions();
     const searching = query.length > 0 || facetActive(),
       home = filter === "all" && !searching;
     document.body.classList.toggle(
@@ -659,8 +681,7 @@
       featuredChannel = channel;
       heroIndex = 0;
     }
-    $("hero").classList.toggle("hidden", failed || !(home || channel) ||
-      (modern ? Boolean(home && media.length && !featured.length) : !titles.length));
+    if (!modern) $("hero").classList.toggle("hidden", failed || !home || !titles.length);
     if (modern) {
       document.body.classList.toggle("home-catalog", home);
       for (const id of ["hero-manage", "hero-connect"]) $(id).classList.toggle("hidden", Boolean(media.length));
@@ -720,7 +741,7 @@
     for (const [name, items] of albums) {
       const group = document.createElement("section");
       group.className = "photo-album";
-      group.innerHTML = `<header><h3>${esc(name.split("/").filter(Boolean).pop() || "Library root")}</h3><button type="button" class="btn-info">Open album (${items.length})</button></header><div class="${modern ? "card-slider" : "photo-grid"}"></div>`;
+      group.innerHTML = `<header><h3>${esc(name.split("/").filter(Boolean).pop() || "Library root")}</h3><button type="button" class="btn-info">Open album (${items.length})</button></header><div class="${modern ? "card-grid" : "photo-grid"}"></div>`;
       group.querySelector("button").onclick = () => {
         const first = items[0];
         const folder = String(first.relative_path || first.filename).split("/").slice(0, -1).join("/");
@@ -749,11 +770,11 @@
       const items = channelTitles(channel);
       if (!items.length) return;
       const section = document.createElement("section"); section.className = "channel-preview";
-      section.innerHTML = `<header><div><h3>${esc(channel.name)}</h3><p>${esc(channel.description || "")}</p></div>${modern ? '<button class="shelf-link channel-link" type="button">View channel</button>' : ""}</header><div class="channel-preview-row${modern ? " card-slider" : ""}"></div>`;
-      const slider = section.querySelector(".channel-preview-row");
+      section.innerHTML = `<header><div><h3>${esc(channel.name)}</h3><p>${esc(channel.description || "")}</p></div>${modern ? '<button class="shelf-link channel-link" type="button">View channel</button>' : ""}</header><div class="${modern ? "card-grid" : "channel-preview-row"}"></div>`;
+      const slider = section.querySelector(modern ? ".card-grid" : ".channel-preview-row");
       slider.dataset.carouselKey = `channel:${channel.id}`;
-      const channelQueue = modern ? queue.ordered(items) : undefined;
-      for (const item of items) slider.appendChild(createCard(item, false, channelQueue));
+      const scope = modern ? { id: channel.id, items: queue.ordered(items) } : undefined;
+      for (const item of items) slider.appendChild(createCard(item, false, scope));
       section.querySelector(".channel-link")?.addEventListener("click", () => spotlightChannel(channel));
       channelHost.appendChild(section);
     });
@@ -792,9 +813,13 @@
       const results = orderedTitles.flatMap(item => episodes(item).filter(entry => !searching || episodeMatchesFilters(entry)));
       browseQueue = queue.ordered(results);
       $("browse-shuffle").classList.toggle("hidden", !browseQueue.some(queue.isVideo));
+      previewTitles = (home ? featured : orderedTitles).filter(item => episodes(item).some(queue.isPlayable));
+      if (!browseQueue.some(item => item.id === previewSelection?.id) &&
+          !orderedTitles.some(item => item.id === previewSelection?.id)) previewSelection = null;
+      syncSelectedCards();
       renderHero();
     }
-    updateSliders(positions);
+    if (!modern) updateSliders(positions);
     $("browse-count").textContent =
       `${visible.length} ${modern && searching ? (visible.length === 1 ? "result" : "results") : (visible.length === 1 ? "title" : "titles")}${home && !modern ? " in your collection" : ""}`;
     if (failed)
@@ -843,6 +868,8 @@
     $("mobile-search").classList.toggle("active", searching);
   }
   function navigate(next) {
+    previewSelection = null;
+    heroIndex = 0;
     filter = names[next] ? next : "all";
     query = "";
     $("search-input").value = "";
@@ -862,13 +889,22 @@
     if (open && focus) $("search-input").focus();
   }
   function renderHero() {
-    const items = featuredChannel ? channelTitles(featuredChannel).filter(queue.isVideo) : featured;
-    const item = items[heroIndex];
-    previews?.feature(item && playable(item));
+    const selectedFile = previewSelection && mediaById.get(previewSelection.id);
+    const selected = selectedFile && (previewSelection.grouped ? listTitle(selectedFile) : selectedFile);
+    const channel = selected ? channels.find(entry => entry.id === previewSelection.channelId) : featuredChannel;
+    const items = !selected && channel ? channelTitles(channel).filter(queue.isVideo) : modern ? previewTitles : featured;
+    if (heroIndex >= items.length) heroIndex = 0;
+    const item = selected || items[heroIndex];
+    const channelQueue = channel ? queue.ordered(channelTitles(channel)) : undefined;
+    const scoped = item && inPlaybackScope(item, channelQueue || browseQueue);
+    const target = item && playable(scoped.length ? { episodes: scoped } : item);
+    const hero = $("hero");
+    if (modern) hero.classList.toggle("hidden", failed || (!item && (Boolean(media.length) || filter !== "all" || Boolean(query))));
+    previews?.feature(target, Boolean(selected));
     if (!item) {
       if (modern) {
         lastSpotlight = null;
-        $("hero").classList.remove("has-feature");
+        hero.classList.remove("has-feature");
         $("hero-bg").style.backgroundImage = "";
         $("hero-title").textContent = media.length ? "Library" : "Your library is empty";
         $("hero-kicker").classList.add("hidden");
@@ -879,13 +915,13 @@
       return;
     }
     if (modern) {
-      $("hero").classList.add("has-feature");
+      hero.classList.add("has-feature");
       $("hero-kicker").classList.remove("hidden");
       $("hero-play").classList.remove("hidden");
-      $("hero-info").classList.toggle("hidden", Boolean(featuredChannel && !selectedChannel));
-      $("hero-channel").classList.toggle("hidden", !featuredChannel || Boolean(selectedChannel));
-      $("hero-channel").onclick = () => spotlightChannel(featuredChannel);
-      const spotlight = `${featuredChannel?.id || ""}:${item.id}`;
+      $("hero-info").classList.toggle("hidden", Boolean(!selected && channel && !selectedChannel));
+      $("hero-channel").classList.toggle("hidden", Boolean(selected) || !channel || Boolean(selectedChannel));
+      $("hero-channel").onclick = () => spotlightChannel(channel);
+      const spotlight = `${selected ? "preview" : channel?.id || ""}:${target.id}`;
       if (spotlight !== lastSpotlight) {
         lastSpotlight = spotlight;
         const copy = $("hero-title").parentElement;
@@ -894,35 +930,34 @@
           copy.animate?.([{ opacity: 0.58, transform: "translateY(5px)" }, { opacity: 1, transform: "translateY(0)" }], { duration: 240, easing: "ease-out" });
       }
     }
-    $("hero-bg").style.backgroundImage = (item.backdrop || item.thumbnail)
-      ? `url("${pathURL("/", item.backdrop || item.thumbnail)}")`
-      : "";
-    $("hero-title").textContent = featuredChannel?.name || titleFor(item);
+    const art = target.backdrop || item.backdrop || target.thumbnail || item.thumbnail || item.poster;
+    $("hero-bg").style.backgroundImage = art ? `url("${pathURL("/", art)}")` : "";
+    const channelSpotlight = !selected && channel;
+    $("hero-title").textContent = channelSpotlight?.name || titleFor(item);
     $("hero-badge").textContent =
-      modern ? (featuredChannel ? "Featured channel" : "Featured") : item.category === "series"
+      modern ? (selected ? "Preview" : channelSpotlight ? "Featured channel" : "Featured") : item.category === "series"
         ? "SERIES SPOTLIGHT"
         : item.category === "music"
           ? "TURN IT UP"
           : "TONIGHT’S SPOTLIGHT";
-    $("hero-meta").innerHTML = (featuredChannel ? [titleFor(item), ...metadata(item)] : metadata(item))
+    $("hero-meta").innerHTML = (channelSpotlight ? [titleFor(item), ...metadata(item)] : metadata(item))
       .map((t) => `<span>${esc(t)}</span>`)
       .join("");
     $("hero-description").textContent =
-      featuredChannel?.description || item.description || (modern ? item.metadata?.description || item.embedded_metadata?.description || "" :
+      channelSpotlight?.description || item.description || (modern ? item.metadata?.description || item.embedded_metadata?.description || "" :
       (item.category === "series"
         ? "Find your next obsession. Settle in and let the story unfold."
         : item.category === "music"
           ? "A little louder. A little closer. Your soundtrack starts here."
           : "The big-screen feeling, right where you are. Make tonight a movie night."));
-    $("hero-play").innerHTML = icon("play") + playLabel(item);
+    $("hero-play").innerHTML = icon("play") + playLabel(target);
     $("hero-play").disabled = false;
     $("hero-info").disabled = false;
-    const channelQueue = featuredChannel ? queue.ordered(channelTitles(featuredChannel)) : undefined;
     $("hero-play").onclick = () => play(item, channelQueue);
     $("hero-info").onclick = event => openModal(item, channelQueue, event.currentTarget);
     $("hero-position").textContent =
       `${String(heroIndex + 1).padStart(2, "0")} / ${String(items.length).padStart(2, "0")}`;
-    $("hero-pagination").classList.toggle("hidden", items.length < 2);
+    $("hero-pagination").classList.toggle("hidden", Boolean(selected) || items.length < 2);
   }
   function updateModalFavorite() {
     if (!modalItem) return;
@@ -1006,6 +1041,7 @@
           method: "POST", body: { filename: nextName },
         });
         retainRenamedState(target.id, updated.id);
+        if (previewSelection?.id === target.id) previewSelection.id = updated.id;
         await load();
         if (modalItem === item) {
           const file = mediaById.get(updated.id) || updated;
@@ -1123,7 +1159,7 @@
   }
   function openModal(item, items, origin = document.activeElement) {
     returnFocus = { node: origin, id: origin?.closest(".media-card")?.dataset.id,
-      slider: origin?.closest("[data-carousel-key], .card-slider") };
+      slider: origin?.closest(gridSelector) };
     closeDestinationPicker?.(false);
     $("detail-modal").classList.remove("hidden");
     $("detail-modal").scrollTop = 0;
@@ -1226,12 +1262,6 @@
       if (positions?.has(key)) slider.scrollLeft = positions.get(key);
       let update = sliderControls.get(slider);
       if (!update) {
-        if (modern) {
-          const frame = document.createElement("div");
-          frame.className = "carousel";
-          slider.before(frame);
-          frame.append(slider);
-        }
         const controls = document.createElement("div");
         controls.className = "row-controls";
         controls.innerHTML = '<button type="button" aria-label="Previous titles"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 5-7 7 7 7"/></svg></button><button type="button" aria-label="Next titles"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg></button>';
@@ -1498,13 +1528,13 @@
       render();
     });
     $("hero-prev").addEventListener("click", () => {
-      const count = featuredChannel ? channelTitles(featuredChannel).filter(queue.isVideo).length : featured.length;
+      const count = featuredChannel ? channelTitles(featuredChannel).filter(queue.isVideo).length : (modern ? previewTitles : featured).length;
       if (!count) return;
       heroIndex = (heroIndex - 1 + count) % count;
       renderHero();
     });
     $("hero-next").addEventListener("click", () => {
-      const count = featuredChannel ? channelTitles(featuredChannel).filter(queue.isVideo).length : featured.length;
+      const count = featuredChannel ? channelTitles(featuredChannel).filter(queue.isVideo).length : (modern ? previewTitles : featured).length;
       if (!count) return;
       heroIndex = (heroIndex + 1) % count;
       renderHero();
@@ -1555,7 +1585,7 @@
       if (!queue) renderHero();
       if (modalItem) updateModalFavorite();
     });
-    window.addEventListener("resize", () => updateSliders());
+    if (!modern) window.addEventListener("resize", () => updateSliders());
     return load().then(restoreBrowsePosition);
   });
 })();

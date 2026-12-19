@@ -48,11 +48,12 @@ class ModernUiTests(unittest.TestCase):
         self.assertIn("font-src 'self'", hub_csp)
         self.assertNotIn("unsafe-inline", hub_csp)
 
-    def test_browse_exposes_title_controls_and_carousels(self):
+    def test_browse_exposes_title_controls_and_preview_grid(self):
         html = self.client.get("/").get_data(as_text=True)
         self.assertIn('class="nav-link" data-filter="photo" href="/#photo"', html)
         self.assertIn('class="nav-link" data-filter="channels" href="/#channels"', html)
-        self.assertIn('class="card-slider" id="search-grid"', html)
+        self.assertIn('class="card-grid" id="search-grid"', html)
+        self.assertIn('id="hero-play"', html)
         self.assertIn('class="modal-overlay detail-view hidden"', html)
         self.assertIn('id="browse-rename-reveal"', html.split('id="modal-technical-details"')[0])
         self.assertIn('id="detail-tags-title">Tags</h3>', html.split('id="modal-technical-details"')[0])

@@ -1,11 +1,8 @@
-/* Share one muted preview between the featured area, cards, and title details. */
+/* A selected feature stays on screen while another thumbnail previews on hover. */
 (function (root) {
   "use strict";
 
-  function create(hero, toggle) {
-    const motion = root.matchMedia("(prefers-reduced-motion: reduce)");
-    const hover = root.matchMedia("(any-hover: hover) and (any-pointer: fine)");
-    const preference = "sanflix_autoplay_previews";
+  function createClip(unavailable) {
     const video = document.createElement("video");
     video.className = "browse-preview";
     video.muted = true;
@@ -15,21 +12,7 @@
     video.preload = "none";
     video.setAttribute("aria-hidden", "true");
     video.tabIndex = -1;
-
-    let heroItem = null;
-    let detail = null;
-    let hovered = null;
-    let current = null;
-    let timer;
-    let heroVisible = false;
-    let detailVisible = false;
-    let paused = false;
-    const unavailable = new Set();
-
-    function enabled() {
-      const setting = root.Sanflix.readStore(preference, {});
-      return typeof setting.enabled === "boolean" ? setting.enabled : !motion.matches;
-    }
+    let current, timer;
 
     function stop() {
       clearTimeout(timer);
@@ -42,23 +25,66 @@
       video.remove();
     }
 
-    function update() {
-      const candidate = detail ? (detailVisible ? detail : null) : (hovered?.target.isConnected && hover.matches ? hovered
-        : heroVisible && !hero.closest(".hidden, [hidden]") && heroItem ? { target: hero, item: heroItem } : null);
-      if (paused || !enabled() || document.hidden || !candidate?.item || unavailable.has(candidate.item.id)) {
-        stop();
-        return;
-      }
-      if (current?.target === candidate.target && current.item.id === candidate.item.id) return;
+    video.addEventListener("playing", () => video.classList.add("is-playing"));
+    video.addEventListener("error", () => {
+      if (!current) return;
+      unavailable.add(current.item.id);
       stop();
-      current = candidate;
-      timer = setTimeout(() => {
-        candidate.target.append(video);
-        video.src = `/preview/${encodeURIComponent(candidate.item.id)}`;
-        video.play().catch(() => {
-          if (current === candidate) stop();
-        });
-      }, candidate === detail ? 180 : candidate.target === hero ? 650 : 400);
+    });
+
+    return {
+      stop,
+      show(candidate, delay) {
+        if (!candidate?.item || unavailable.has(candidate.item.id)) return stop();
+        if (current?.target === candidate.target && current.item.id === candidate.item.id) return;
+        stop();
+        current = candidate;
+        timer = setTimeout(() => {
+          candidate.target.append(video);
+          video.src = `/preview/${encodeURIComponent(candidate.item.id)}`;
+          video.play().catch(() => {
+            if (current === candidate) stop();
+          });
+        }, delay);
+      },
+    };
+  }
+
+  function create(hero, toggle) {
+    const motion = root.matchMedia("(prefers-reduced-motion: reduce)");
+    const hover = root.matchMedia("(any-hover: hover) and (any-pointer: fine)");
+    const preference = "sanflix_autoplay_previews";
+    const unavailable = new Set();
+    const primary = createClip(unavailable);
+    const thumbnail = createClip(unavailable);
+    let heroItem = null, pinned = false, detail = null, hovered = null;
+    let heroVisible = false, detailVisible = false, paused = false;
+
+    function enabled() {
+      const setting = root.Sanflix.readStore(preference, {});
+      return typeof setting.enabled === "boolean" ? setting.enabled : !motion.matches;
+    }
+
+    function stop() {
+      primary.stop();
+      thumbnail.stop();
+    }
+
+    function update() {
+      if (paused || !enabled() || document.hidden) return stop();
+      const feature = heroVisible && !hero.closest(".hidden, [hidden]") && heroItem
+        ? { target: hero, item: heroItem } : null;
+      const card = hovered?.target.isConnected && hover.matches ? hovered : null;
+      if (detail) {
+        primary.show(detailVisible ? detail : null, 180);
+        thumbnail.stop();
+      } else if (pinned) {
+        primary.show(feature, 180);
+        thumbnail.show(card?.item.id === heroItem?.id ? null : card, 400);
+      } else {
+        primary.show(card || feature, card ? 400 : 650);
+        thumbnail.stop();
+      }
     }
 
     function syncPreference() {
@@ -66,12 +92,6 @@
       update();
     }
 
-    video.addEventListener("playing", () => video.classList.add("is-playing"));
-    video.addEventListener("error", () => {
-      if (!current) return;
-      unavailable.add(current.item.id);
-      stop();
-    });
     toggle.addEventListener("click", () => {
       root.Sanflix.writeStore(preference, { enabled: !enabled() });
       syncPreference();
@@ -101,8 +121,9 @@
     syncPreference();
 
     return {
-      feature(item) {
+      feature(item, selected = false) {
         heroItem = root.SanflixQueue.isVideo(item) ? item : null;
+        pinned = selected;
         if (!hovered?.target.isConnected) hovered = null;
         update();
       },
