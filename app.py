@@ -1234,6 +1234,7 @@ def get_file_codecs(filepath):
                        'channels': track.get('channels'),
                        'default': bool(track.get('disposition', {}).get('default'))})
     info = {'video': video.get('codec_name') if video else None,
+            'upscale_dimensions': hls_manager.upscale_dimensions(video),
             'audio': audio.get('codec_name') if audio else None,
             'video_index': video['index'] if video else None,
             'audio_index': audio['index'] if audio else None,
@@ -1288,12 +1289,19 @@ def stream_info(media_id):
     variant = audio_variant(info)
     audio = next((t for t in info['audio_tracks'] if t['index'] == index), {})
     ready, local = hls_manager.playlist_ready(HLS_DIR, media_id, path, variant), is_local_request()
+    dimensions = info.get('upscale_dimensions')
+    upscale = None
+    if dimensions:
+        upscale = {'width': dimensions[0], 'height': dimensions[1], 'playlist': None}
+        if hls_manager.playlist_ready(HLS_DIR, media_id, path, variant, upscale=True):
+            upscale['playlist'] = hls_manager.playlist_url(media_id, variant, upscale=True)
     return jsonify(strategy=strategy, video_codec=info['video'], audio_codec=audio.get('codec'),
                    audio_tracks=info['audio_tracks'], selected_audio_index=index,
                    container=info['container'], seekable=strategy == 'direct', hls_supported=True,
                    hls_ready=ready, is_local=local,
                    use_hls_auto=ready and (not local or strategy != 'direct'),
                    live_max_height=LIVE_MAX_HEIGHT,
+                   upscale_1080=upscale,
                    hls_playlist=hls_manager.playlist_url(media_id, variant) if ready else None)
 
 @app.get('/stream/<path:filepath>')
@@ -1415,8 +1423,8 @@ def cleanup_old_hls():
     """Completed generations persist; no destructive age-based startup cleanup."""
     os.makedirs(HLS_DIR, exist_ok=True)
 
-def start_hls_transcode(media_id, full_path, force_transcode=False, force=False, audio_index=None):
-    job_key = (media_id, audio_index)
+def start_hls_transcode(media_id, full_path, force_transcode=False, force=False, audio_index=None, *, upscale=False):
+    job_key = (media_id, audio_index, upscale)
     with _hls_lock:
         pending = _hls_jobs.get(job_key)
         if pending and not pending.done():
@@ -1429,7 +1437,7 @@ def start_hls_transcode(media_id, full_path, force_transcode=False, force=False,
         def worker():
             try:
                 hls_manager.convert(HLS_DIR, media_id, full_path, force=force,
-                                    force_transcode=force_transcode, audio_index=audio_index)
+                                    force_transcode=force_transcode, audio_index=audio_index, upscale=upscale)
             except Exception:
                 app.logger.exception('HLS conversion failed for %s', media_id)
         _hls_jobs[job_key] = _hls_executor.submit(worker)
@@ -1446,27 +1454,37 @@ def hls_all_status():
         items.append({'id': item['id'], 'title': item.get('title', ''), 'hls_ready': ready})
     return jsonify(total=len(items), ready=sum(i['hls_ready'] for i in items), items=items)
 
+def _hls_selection(media_id):
+    path = media_path(find_item(media_id).get('file'))
+    info = get_file_codecs(path)
+    requested = request.args.get('upscale')
+    if requested not in (None, '1080'):
+        abort(400, description='Choose 1080p upscaling.')
+    upscale = requested is not None
+    if upscale and not info.get('upscale_dimensions'):
+        abort(400, description='This video is not eligible for 1080p upscaling.')
+    return path, audio_variant(info), upscale
+
+
 @app.post('/api/hls/start/<media_id>')
 def hls_start(media_id):
-    path = media_path(find_item(media_id).get('file'))
-    variant = audio_variant(get_file_codecs(path))
+    path, variant, upscale = _hls_selection(media_id)
     force = request.args.get('force') == '1'
-    if not force and hls_manager.playlist_ready(HLS_DIR, media_id, path, variant):
-        return jsonify(status='ready', playlist=hls_manager.playlist_url(media_id, variant))
-    status = hls_manager.job_status(HLS_DIR, media_id, path, variant)
+    if not force and hls_manager.playlist_ready(HLS_DIR, media_id, path, variant, upscale=upscale):
+        return jsonify(status='ready', playlist=hls_manager.playlist_url(media_id, variant, upscale=upscale))
+    status = hls_manager.job_status(HLS_DIR, media_id, path, variant, upscale=upscale)
     if status['status'] in {'queued', 'processing'}:
         return jsonify(status)
-    start_hls_transcode(media_id, path, force=force, audio_index=variant)
+    start_hls_transcode(media_id, path, force=force, audio_index=variant, upscale=upscale)
     return jsonify(status='queued'), 202
 
 @app.get('/api/hls/status/<media_id>')
 def hls_status(media_id):
-    path = media_path(find_item(media_id).get('file'))
-    variant = audio_variant(get_file_codecs(path))
+    path, variant, upscale = _hls_selection(media_id)
     with _hls_lock:
-        future = _hls_jobs.get((media_id, variant))
+        future = _hls_jobs.get((media_id, variant, upscale))
         in_queue = future is not None and not future.done()
-    status = hls_manager.job_status(HLS_DIR, media_id, path, variant)
+    status = hls_manager.job_status(HLS_DIR, media_id, path, variant, upscale=upscale)
     if in_queue and status['status'] not in {'processing', 'queued'}:
         status = {'status': 'queued'}
     return jsonify(status)
@@ -1479,9 +1497,7 @@ def serve_hls_file(media_id, filename):
         path = contained_path(folder, filename)
     except ValueError:
         abort(403)
-    is_playlist = filename == 'playlist.m3u8' or (
-        filename.startswith('audio-') and filename.split('/')[0][6:].isdigit()
-        and filename.count('/') == 1 and filename.endswith('/playlist.m3u8'))
+    is_playlist = re.fullmatch(rf'(?:{hls_manager.UPSCALE_VARIANT}/)?(?:audio-[0-9]+/)?playlist\.m3u8', filename)
     if not is_playlist and not filename.endswith('.ts'):
         abort(404)
     if not os.path.isfile(path):

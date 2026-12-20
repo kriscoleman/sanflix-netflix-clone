@@ -93,9 +93,9 @@
     });
 
     root.SanflixPip = {
-      select(source, id, key, url) {
+      select(source, id, key, url, upscale = false) {
         if (layer.hidden || source !== frame.contentWindow) return false;
-        selectTitle(id, key, url);
+        selectTitle(id, key, url, upscale);
         showPlayer(true);
         return true;
       },

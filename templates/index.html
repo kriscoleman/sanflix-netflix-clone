@@ -286,6 +286,7 @@
           <div class="inline-labels"><div class="label-chip-row" id="browse-tag-row"><div id="browse-tag-assigned" class="label-chip-row"></div><button id="browse-tag-reveal" class="label-reveal" type="button" aria-label="Add tag">+</button></div><div class="label-entry hidden" id="browse-tag-entry"><input id="browse-tag-input" class="form-input" placeholder="Search or create a tag…" autocomplete="off"><button id="browse-tag-add" type="button" aria-label="Add tag">Add</button><div id="browse-tag-suggestions" class="label-suggestions hidden"></div></div><div id="browse-manage-status" class="form-status" role="status"></div></div>
           <div class="modal-actions">
             <button class="btn-play" id="modal-play">▶ Play</button
+            ><button class="btn-info hidden" id="detail-upscale" type="button" aria-describedby="detail-upscale-status"><span data-upscale-label>Upscale to 1080p</span></button
             ><button class="btn-info" id="modal-fav" aria-pressed="false">
               ＋ My List</button
             ><button
@@ -308,6 +309,7 @@
               </svg>
             </button>
           </div>
+          <p class="upscale-status hidden" id="detail-upscale-status" role="status"></p>
           <p id="modal-description" class="modal-description"></p>
           <dl id="modal-facts" class="modal-facts" aria-label="Title metadata"></dl>
           <div id="modal-tags" class="modal-tags" aria-label="Tags and channels"></div>
@@ -561,6 +563,7 @@
       </div>
     </div>
     <script src="/static/common.js"></script>
+    <script src="/static/upscale.js"></script>
     <script src="/static/title-actions.js"></script>
     <script src="/static/script.js"></script>
     <script src="/static/admin.js"></script>

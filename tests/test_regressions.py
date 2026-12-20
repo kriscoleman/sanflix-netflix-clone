@@ -327,6 +327,48 @@ class RegressionTests(unittest.TestCase):
         (folder / 'playlist.m3u8').write_text('#EXTM3U\n#EXTINF:4,\nmissing.ts\n')
         self.assertFalse(hls_manager.playlist_ready(self.hls, self.mid))
 
+    def test_background_upscaling_creates_and_reuses_a_separate_audio_variant(self):
+        self.video.write_bytes(self.multi_bytes)
+        hls_manager.convert(self.hls, self.mid, self.video)
+        original = hls_manager.cache_dir(self.hls, self.mid) / 'playlist.m3u8'
+        original_manifest = original.read_bytes()
+        endpoint = f'/api/hls/start/{self.mid}'
+        self.assertEqual(self.client.post(endpoint + '?upscale=2160', headers=self.headers).status_code, 400)
+        selected = '?upscale=1080&audio=2'
+        self.assertEqual(self.client.post(endpoint + selected).status_code, 403)
+        info_url = f'/api/stream-info/{self.mid}?audio=2'
+        initial = self.client.get(info_url).json
+        self.assertEqual(initial['upscale_1080'], {'width': 1920, 'height': 1080, 'playlist': None})
+        self.assertEqual(self.client.post(endpoint + selected, headers=self.headers).status_code, 202)
+        for future in list(app._hls_jobs.values()):
+            future.result(timeout=30)
+        status = self.client.get(f'/api/hls/status/{self.mid}' + selected).json
+        self.assertEqual(status['status'], 'ready')
+        path = hls_manager.cache_dir(self.hls, self.mid, 2, upscale=True)
+        segment = next(line for line in (path / 'playlist.m3u8').read_text().splitlines() if line and not line.startswith('#'))
+        video, audios = hls_manager.probe_tracks(path / segment)
+        self.assertEqual((video['width'], video['height'], len(audios)), (1920, 1080, 1))
+        with self.client.get(status['playlist']) as manifest:
+            self.assertIn(b'#EXT-X-ENDLIST', manifest.data)
+        with self.client.get(status['playlist'].removesuffix('playlist.m3u8') + segment) as result:
+            self.assertEqual(result.status_code, 200)
+        self.assertEqual(self.client.post(endpoint + selected, headers=self.headers).json, status)
+        self.assertEqual(self.client.get(info_url).json['upscale_1080']['playlist'], status['playlist'])
+        self.assertIsNone(self.client.get(info_url).json['hls_playlist'])
+        self.assertEqual(original.read_bytes(), original_manifest)
+        with self.video.open('ab') as stream:
+            stream.write(b'replaced')
+        self.assertFalse(hls_manager.playlist_ready(self.hls, self.mid, self.video, 2, upscale=True))
+
+    def test_upscale_targets_preserve_display_shape_and_skip_hd_and_hdr(self):
+        self.assertEqual(hls_manager.upscale_dimensions({'width': 640, 'height': 480}), (1440, 1080))
+        self.assertEqual(hls_manager.upscale_dimensions({'width': 640, 'height': 360,
+                                                         'side_data_list': [{'rotation': -90}]}), (1080, 1920))
+        self.assertEqual(hls_manager.upscale_dimensions({'width': 720, 'height': 480,
+                                                         'sample_aspect_ratio': '32:27'}), (1920, 1080))
+        self.assertIsNone(hls_manager.upscale_dimensions({'width': 1920, 'height': 800}))
+        self.assertIsNone(hls_manager.upscale_dimensions({'width': 640, 'height': 360, 'color_transfer': 'smpte2084'}))
+
     def test_hls_missing_tool_reports_error(self):
         with patch.object(hls_manager, 'probe', side_effect=FileNotFoundError()):
             with self.assertRaises(RuntimeError):

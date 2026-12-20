@@ -620,6 +620,11 @@
     linear-gradient(0deg, var(--bg), #12100fa3 26%, transparent 63%),
     linear-gradient(180deg, #14131270, transparent 24%);
 }
+.upscale-status {
+  margin-top: 0.55rem;
+  color: var(--muted);
+  font-size: 0.85rem;
+}
 .detail-feature-copy {
   width: min(100%, 67rem);
 }

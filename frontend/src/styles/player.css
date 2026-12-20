@@ -151,7 +151,8 @@
   border-radius: 0.24rem;
   border: 1px solid #ffffff46;
 }
-.hls-active .hls-icon-label {
+.hls-active .hls-icon-label,
+#player-upscale[data-upscaled="true"] .hls-icon-label {
   color: var(--accent-hover);
   border-color: var(--accent);
 }

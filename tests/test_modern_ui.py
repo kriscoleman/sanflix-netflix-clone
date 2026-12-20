@@ -57,6 +57,7 @@ class ModernUiTests(unittest.TestCase):
         self.assertIn('id="hero-rotation"', html)
         self.assertIn('id="hero-preview-sound"', html)
         self.assertIn('id="detail-preview-sound"', html)
+        self.assertIn('id="detail-upscale"', html)
         self.assertIn('class="modal-overlay detail-view hidden"', html)
         self.assertIn('id="browse-rename-reveal"', html.split('id="modal-technical-details"')[0])
         self.assertIn('id="detail-tags-title">Tags</h3>', html.split('id="modal-technical-details"')[0])
@@ -89,6 +90,7 @@ class ModernUiTests(unittest.TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertIn(b'data-media-id="example"', response.data)
         self.assertIn(b'data-return-to="/?q=&#34;&lt;demo&gt;&#34;"', response.data)
+        self.assertIn(b'id="player-upscale"', response.data)
 
     def test_public_share_templates_are_safe_and_do_not_need_a_session(self):
         with patch.dict(app.app.config, LOCAL_BYPASS=False):

@@ -140,6 +140,7 @@
           <div class="player-show-info" id="player-show-info"></div>
           <div class="player-show-info" id="player-episode-number"></div>
           <div class="player-show-info" id="playback-mode" aria-live="polite"></div>
+          <div class="player-show-info hidden" id="player-upscale-status" role="status"></div>
         </div>
         <button class="ctrl-btn hidden" id="btn-episode-numbers" type="button" aria-label="Hide episode numbers" aria-pressed="false" title="Hide episode numbers">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z"></path><circle cx="12" cy="12" r="3"></circle></svg>
@@ -336,6 +337,7 @@
             >
               <span class="hls-icon-label">HLS</span>
             </button>
+            <button class="ctrl-btn hidden" id="player-upscale" type="button" data-compact aria-describedby="player-upscale-status"><span class="hls-icon-label" data-upscale-label>1080p</span></button>
 
             <!-- Info -->
             <button class="ctrl-btn" id="btn-metadata" aria-label="Video info">
@@ -417,6 +419,7 @@
     </div>
     <script src="/static/vendor/hls.min.js"></script>
     <script src="/static/common.js"></script>
+    <script src="/static/upscale.js"></script>
     <script src="/static/title-actions.js"></script>
     <script
       id="player-config"

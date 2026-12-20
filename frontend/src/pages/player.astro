@@ -25,6 +25,7 @@ import "../styles/title-actions.css";
         <h1 class="player-title" id="player-title">Loading…</h1>
         <div class="player-subtitle"><span id="player-show-info"></span><span id="player-episode-number"></span></div>
         <p class="player-mode" id="playback-mode" aria-live="polite"></p>
+        <p class="player-mode hidden" id="player-upscale-status" role="status"></p>
       </div>
       <button class="ctrl-btn player-title-action" id="btn-player-save" type="button" aria-label="Save to lists and channels" title="Save to lists and channels" aria-expanded="false" aria-haspopup="dialog" disabled><Icon name="plus" class="save-plus" /><Icon name="check" class="save-check" /><span>Save to</span></button>
       <button class="ctrl-btn player-title-action" id="btn-player-tags" type="button" aria-label="Tags" title="Tags" aria-expanded="false" aria-haspopup="dialog" disabled><Icon name="tag" /><span>Tags</span></button>
@@ -58,6 +59,7 @@ import "../styles/title-actions.css";
           <button class="ctrl-btn hidden" id="btn-episodes" type="button" aria-label="Episodes"><Icon name="rectangle-stack" /></button>
           <button class="ctrl-btn hidden" id="btn-next" type="button" aria-label="Next episode"><Icon name="forward" /></button>
           <button class="ctrl-btn" id="btn-hls" type="button" aria-label="Prepared playback (HLS)" title="Prepared playback"><span class="hls-icon-label">HLS</span></button>
+          <button class="ctrl-btn hidden" id="player-upscale" type="button" data-compact aria-describedby="player-upscale-status"><span class="hls-icon-label" data-upscale-label>1080p</span></button>
           <button class="ctrl-btn" id="btn-metadata" type="button" aria-label="Video info"><Icon name="information-circle" /></button>
           <button class="ctrl-btn hidden" id="btn-player-shuffle" type="button" aria-label="Play another random video" title="Play another random video (R)" aria-keyshortcuts="R"><Icon name="arrows-right-left" /></button>
           <button class="ctrl-btn hidden" id="btn-pip" type="button" aria-label="Picture-in-picture and browse" title="Picture-in-picture and browse"><Icon name="square-2-stack" /></button>
@@ -110,6 +112,7 @@ import "../styles/title-actions.css";
   </div>
   <script is:inline src="/static/vendor/hls.min.js"></script>
   <script is:inline src="/static/common.js"></script>
+  <script is:inline src="/static/upscale.js"></script>
   <script is:inline src="/static/title-actions.js"></script>
   <script is:inline src="/static/playback-queue.js"></script>
   <script is:inline src="/static/player-pip.js"></script>

@@ -41,11 +41,13 @@
             let audioRequest = 0;
             let autoplayAfterLoad = true;
             let playAttempt = 0;
+            let originalStreamInfo;
+            let activeUpscale = false;
             let lastInputMode = 'pointer';
 
-            function playerUrl(id) {
+            function playerUrl(id, upscale = false) {
                 const context = queueKey ? `&queue=${encodeURIComponent(queueKey)}` : '';
-                return `/player/${encodeURIComponent(id)}?return_to=${encodeURIComponent(returnTo)}${context}`;
+                return `/player/${encodeURIComponent(id)}?return_to=${encodeURIComponent(returnTo)}${context}${upscale ? '&upscale=1080' : ''}`;
             }
             function backToLibrary() {
                 clearTimeout(nextTimer);
@@ -88,15 +90,15 @@
                 if (item) switchTitle(item.id);
             }
 
-            function switchTitle(id) {
+            function switchTitle(id, upscale = false) {
                 if (!queue) {
-                    window.location.replace(playerUrl(id));
+                    window.location.replace(playerUrl(id, upscale));
                     return;
                 }
-                window.history.replaceState(null, '', playerUrl(id));
-                if (id === mediaId && (mediaData || itemLoading)) return;
+                window.history.replaceState(null, '', playerUrl(id, upscale || (id === mediaId && activeUpscale)));
+                if (id === mediaId && (mediaData || itemLoading) && (!upscale || activeUpscale)) return;
                 shuffledTitles.add(id);
-                void init(id);
+                void init(id, upscale);
             }
 
             // ─── Elements ───
@@ -113,6 +115,49 @@
             const timeTotal = document.getElementById('time-total');
             const centerIndicator = document.getElementById('center-indicator');
             const centerIcon = document.getElementById('center-icon');
+            const upscaleControl = window.SanflixUpscale?.create(
+                document.getElementById('player-upscale'), document.getElementById('player-upscale-status'));
+
+            function playbackPosition() {
+                return (isTranscoded ? streamOffset : 0) + (video.currentTime || 0);
+            }
+
+            function setUpscaleActive(value) {
+                activeUpscale = value;
+                upscaleControl?.setActive(value);
+                if (!window.history?.replaceState) return;
+                const query = new URLSearchParams(location.search);
+                if (value === (query.get('upscale') === '1080')) return;
+                if (value) query.set('upscale', '1080');
+                else query.delete('upscale');
+                const search = query.toString();
+                window.history.replaceState(window.history.state, '', location.pathname +
+                    (search ? '?' + search : '') + location.hash);
+            }
+
+            function showUpscaleControl(info) {
+                originalStreamInfo = info;
+                upscaleControl?.set({
+                    id: mediaId,
+                    audio: selectedAudio,
+                    variant: supportsHLS() ? info.upscale_1080 : null,
+                    play: playlist => playHLS(playlist, playbackPosition(), !video.paused, true),
+                    original: () => playOriginal(info, playbackPosition(), !video.paused),
+                }, activeUpscale);
+            }
+
+            function playOriginal(info, position, autoplay) {
+                streamStrategy = forceTranscode ? 'transcode' : info.strategy || 'direct';
+                isTranscoded = streamStrategy !== 'direct';
+                if (info.use_hls_auto && info.hls_playlist && supportsHLS()) playHLS(info.hls_playlist, position, autoplay);
+                else loadVideo(position, autoplay);
+            }
+
+            function fallBackFromUpscaling() {
+                const autoplay = video.readyState >= 2 ? !video.paused : autoplayAfterLoad;
+                playOriginal(originalStreamInfo, pendingResume || playbackPosition(), autoplay);
+                upscaleControl?.showError('The upscaled stream could not play. Switched to the original.');
+            }
 
             // Loading hint text
             function setLoadingHint(text) {
@@ -127,8 +172,10 @@
             }
 
             // ─── Initialize ───
-            async function init(id = mediaId) {
+            async function init(id = mediaId, upscale = false) {
                 ++playAttempt;
+                upscaleControl?.reset();
+                activeUpscale = false;
                 const request = ++itemRequest;
                 if (queue) {
                     titleActions?.close(false);
@@ -204,10 +251,11 @@
                     setupEpisodes();
                     updateQueueControls();
                     itemLoading = false;
-                    if (streamInfo.use_hls_auto && streamInfo.hls_playlist && supportsHLS()) {
-                        playHLS(streamInfo.hls_playlist, startTime);
+                    showUpscaleControl(streamInfo);
+                    if (upscale && streamInfo.upscale_1080?.playlist && supportsHLS()) {
+                        playHLS(streamInfo.upscale_1080.playlist, startTime, true, true);
                     } else {
-                        loadVideo(startTime);
+                        playOriginal(streamInfo, startTime, true);
                     }
                 } catch (error) {
                     if (request !== itemRequest) return;
@@ -251,6 +299,10 @@
                 video.addEventListener('error', () => {
                     if (itemLoading || !mediaData) return;
                     if (hlsMode) {
+                        if (activeUpscale) {
+                            fallBackFromUpscaling();
+                            return;
+                        }
                         setLoadingHint('The stream could not be played. Return to the library and retry.');
                         return;
                     }
@@ -272,6 +324,7 @@
                 autoplayAfterLoad = autoplay;
                 if (hlsInstance) { hlsInstance.destroy(); hlsInstance = null; }
                 hlsMode = false;
+                setUpscaleActive(false);
                 document.getElementById('btn-hls').classList.remove('hls-active');
                 streamOffset = isTranscoded ? Math.max(0, startTime) : 0;
                 pendingResume = isTranscoded ? 0 : startTime;
@@ -317,12 +370,16 @@
                     try {
                         const info = await requestJSON('/api/stream-info/' + mediaId + audioQuery(index));
                         if (request !== audioRequest) return;
-                        const position = (isTranscoded ? streamOffset : 0) + (video.currentTime || 0);
+                        const position = playbackPosition();
                         const autoplay = !video.paused;
                         selectedAudio = info.selected_audio_index;
                         streamStrategy = forceTranscode ? 'transcode' : info.strategy;
                         isTranscoded = streamStrategy !== 'direct';
-                        if (info.hls_ready && info.hls_playlist && supportsHLS()) {
+                        const upscale = activeUpscale && info.upscale_1080?.playlist && supportsHLS();
+                        showUpscaleControl(info);
+                        if (upscale) {
+                            playHLS(info.upscale_1080.playlist, position, autoplay, true);
+                        } else if (info.hls_ready && info.hls_playlist && supportsHLS()) {
                             playHLS(info.hls_playlist, position, autoplay);
                         } else {
                             loadVideo(position, autoplay);
@@ -1157,20 +1214,21 @@
                     (window.Hls && Hls.isSupported()));
             }
 
-            function playHLS(playlistUrl, startTime = null, autoplay = true) {
+            function playHLS(playlistUrl, startTime = null, autoplay = true, upscale = false) {
                 ++playAttempt;
                 const position = startTime === null
                     ? (isTranscoded ? streamOffset : 0) + (video.currentTime || 0) : startTime;
                 closeHLSPanel();
                 if (hlsInstance) { hlsInstance.destroy(); hlsInstance = null; }
                 hlsMode = true;
+                setUpscaleActive(upscale);
                 autoplayAfterLoad = autoplay;
                 isTranscoded = false;
                 finished = false;
                 streamOffset = 0;
                 pendingResume = Math.max(0, position);
                 document.getElementById('btn-hls').classList.add('hls-active');
-                document.getElementById('playback-mode').textContent = 'Prepared playback · HLS';
+                document.getElementById('playback-mode').textContent = upscale ? 'Upscaled 1080p' : 'Prepared playback · HLS';
                 loading.classList.remove('hidden');
                 setLoadingHint('Loading your stream...');
                 video.pause();
@@ -1190,7 +1248,11 @@
                         if (autoplay && hlsInstance === stream) startPlayback(true);
                     });
                     hlsInstance.on(Hls.Events.ERROR, (event, data) => {
-                        if (data.fatal) {
+                        if (data.fatal && hlsInstance === stream) {
+                            if (activeUpscale) {
+                                fallBackFromUpscaling();
+                                return;
+                            }
                             setLoadingHint('Unable to load this stream. Return to the library and retry.');
                             loading.classList.remove('hidden');
                         }
@@ -1215,15 +1277,15 @@
 
             // ─── Init ───
             if (queue) {
-                pip = window.SanflixPipController?.create(video, () => returnTo, (id, key, url) => {
+                pip = window.SanflixPipController?.create(video, () => returnTo, (id, key, url, upscale) => {
                     queueKey = key || '';
                     playbackQueue = queue.recall(queueKey);
                     returnTo = url;
                     shuffledTitles.clear();
                     shuffledTitles.add(id);
-                    switchTitle(id);
+                    switchTitle(id, upscale);
                     if (mediaData) updateQueueControls();
                 });
             }
-            init();
+            init(mediaId, new URLSearchParams(location.search).get('upscale') === '1080');
         })();

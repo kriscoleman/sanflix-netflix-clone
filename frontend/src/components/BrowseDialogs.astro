@@ -23,11 +23,13 @@ import PreviewSound from "./PreviewSound.astro";
         <div id="modal-meta" class="modal-meta"></div>
         <div class="modal-actions">
           <button class="btn-play" id="modal-play" type="button"><Icon name="play-solid" /> Play</button>
+          <button class="btn-info hidden" id="detail-upscale" type="button" aria-describedby="detail-upscale-status"><Icon name="arrow-up" /><span data-upscale-label>Upscale to 1080p</span></button>
           <button class="btn-info" id="modal-fav" type="button" aria-expanded="false" aria-haspopup="dialog"><Icon name="plus" /> My List</button>
           <button class="btn-icon" id="modal-download" type="button" aria-label="Download original file" title="Download original file"><Icon name="arrow-down-tray" /></button>
           <button class="btn-icon" id="modal-share" type="button" aria-label="Share a private link" title="Share a private link"><Icon name="share" /></button>
           <PreviewSound id="detail-preview-sound" className="btn-icon" />
         </div>
+        <p class="upscale-status hidden" id="detail-upscale-status" role="status"></p>
       </div>
     </header>
     <div class="detail-body" id="modal-body">

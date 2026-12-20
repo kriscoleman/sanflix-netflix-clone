@@ -16,6 +16,8 @@
   const modern = document.body.classList.contains("modern-ui");
   const queue = window.SanflixQueue;
   const titleActions = window.SanflixTitleActions;
+  const detailUpscale = window.SanflixUpscale?.create($("detail-upscale"), $("detail-upscale-status"));
+  let detailUpscaleRequest = 0;
   let browseQueue = [], previews, featuredChannel, lastSpotlight;
   let photoBrowser;
   const overlaySelector = ".modal-overlay:not(.hidden), .photo-gallery:not(.hidden), .pswp--open";
@@ -107,7 +109,7 @@
     return items.filter(entry => ids.has(entry.id));
   }
   function myListName() { return titleActions.listName(); }
-  function play(item, items = browseQueue, shuffled = false) {
+  function play(item, items = browseQueue, shuffled = false, { upscale = false } = {}) {
     if (queue && isPhoto(item)) {
       openGallery(photoAlbum(item), item.id);
       return;
@@ -136,10 +138,10 @@
       stopFeaturedRotation();
       previews?.suspend(true);
       try {
-        if (window.parent !== window && window.parent.SanflixPip?.select(window, selected.id, key, returnTo)) return;
+        if (window.parent !== window && window.parent.SanflixPip?.select(window, selected.id, key, returnTo, upscale)) return;
       } catch (_) { /* An unrelated frame can still navigate to its own player. */ }
     }
-    const queryString = `return_to=${encodeURIComponent(returnTo)}${key ? `&queue=${encodeURIComponent(key)}` : ""}`;
+    const queryString = `return_to=${encodeURIComponent(returnTo)}${key ? `&queue=${encodeURIComponent(key)}` : ""}${upscale ? "&upscale=1080" : ""}`;
     window.location.href = `/player/${encodeURIComponent(selected.id)}?${queryString}`;
   }
   function savedBrowseState() {
@@ -1129,6 +1131,26 @@
       },
     });
   }
+  async function setupDetailUpscale(target, items) {
+    if (!detailUpscale) return;
+    const request = ++detailUpscaleRequest;
+    detailUpscale.reset();
+    if (isPhoto(target) || target.media_type === "audio" || !target.file) return;
+    try {
+      const endpoint = `/api/stream-info/${encodeURIComponent(target.id)}`;
+      let info = await requestJSON(endpoint);
+      const saved = readStore("sanflix_audio_tracks", {})[target.id];
+      if (info.audio_tracks?.some(track => track.index === saved) && saved !== info.selected_audio_index) {
+        info = await requestJSON(`${endpoint}?audio=${saved}`).catch(() => info);
+      }
+      if (request !== detailUpscaleRequest) return;
+      detailUpscale.set({
+        id: target.id, audio: info.selected_audio_index, variant: info.upscale_1080,
+        play: () => play(target, items, false, { upscale: true }),
+      });
+    } catch (_) { /* Details remains usable when stream metadata is unavailable. */ }
+  }
+
   function openModal(item, items, origin = document.activeElement) {
     returnFocus = { node: origin, id: origin?.closest(".media-card")?.dataset.id,
       slider: origin?.closest(gridSelector) };
@@ -1144,6 +1166,7 @@
     modalItem = item;
     const scope = inPlaybackScope(item, items || browseQueue);
     const target = modern ? playable(scope.length ? { episodes: scope } : item) : item;
+    setupDetailUpscale(playable(target), items);
     previews?.detail($("modal-backdrop"), target);
     $("modal-technical-details").open = !modern;
     $("modal-title").textContent = titleFor(item);
@@ -1216,6 +1239,8 @@
       });
   }
   function closeModal(restore = true) {
+    ++detailUpscaleRequest;
+    detailUpscale?.reset();
     previews?.detail(null);
     titleActions.close(false);
     $("detail-modal").classList.add("hidden");
