@@ -201,8 +201,7 @@
 }
 .menu-panel,
 .filter-panel,
-.title-action-popover,
-.label-suggestions {
+.title-action-popover {
   position: absolute;
   z-index: 18;
   border: 1px solid var(--border);
@@ -512,29 +511,6 @@
 .label-chip button {
   color: var(--muted);
 }
-.label-entry {
-  display: flex;
-  gap: 0.45rem;
-  position: relative;
-  margin-block: 0.6rem;
-}
-.label-suggestions {
-  top: calc(100% + 0.25rem);
-  right: 0;
-  left: 0;
-  max-height: 12rem;
-  overflow: auto;
-}
-.label-suggestions button {
-  display: block;
-  width: 100%;
-  text-align: left;
-  padding: 0.42rem 0.6rem;
-}
-.label-suggestions button:hover {
-  background: var(--raised);
-}
-
 .auth-layout {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(20rem, 37rem);

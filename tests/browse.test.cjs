@@ -66,7 +66,7 @@ const fixtures = [
   },
 ];
 const flush = () => new Promise((resolve) => setImmediate(resolve));
-async function setup(t, { items = fixtures, stored = {}, fail = false, modern = false } = {}) {
+async function setup(t, { items = fixtures, tags = [], stored = {}, fail = false, modern = false } = {}) {
   const errors = [];
   const console = new VirtualConsole();
   console.on("jsdomError", (error) => errors.push(error));
@@ -92,7 +92,7 @@ async function setup(t, { items = fixtures, stored = {}, fail = false, modern = 
   w.fetch = async (url) => ({
     ok: !shouldFail,
     status: shouldFail ? 503 : 200,
-    json: async () => (shouldFail ? { error: "Offline" } : url === "/api/media" ? items : []),
+    json: async () => (shouldFail ? { error: "Offline" } : url === "/api/media" ? items : url === "/api/tags" ? tags : []),
   });
   for (const [key, value] of Object.entries(stored))
     w.localStorage.setItem(key, JSON.stringify(value));
@@ -172,6 +172,43 @@ test("creating a channel snapshots the filtered episodes in results order", asyn
   assert.deepEqual(body, { name: "Coast Night", visible: true, item_ids: ["first", "ep1"] });
   assert.equal(d.getElementById("search-input").value, "Coast");
   assert.ok([...d.querySelectorAll("#channel-filter option")].some(option => option.textContent === "Coast Night"));
+});
+
+test("the Details tag picker keeps both choices and focus after independent saves", async (t) => {
+  const tags = [
+    { id: "coast", name: "Coast", category: "Theme" },
+    { id: "weekend", name: "Weekend", category: "Collection" },
+  ];
+  const items = [{ ...fixtures[0], file: "Movie.mp4", tags: [tags[0]] }];
+  const { w, d, click } = await setup(t, { items, tags, modern: true });
+  const fetch = w.fetch;
+  const writes = [];
+  w.fetch = async (url, options) => {
+    if (url !== "/api/admin/tags/assign") return fetch(url, options);
+    return new Promise(resolve => writes.push([JSON.parse(options.body), resolve]));
+  };
+  click("#hero-info");
+  click("#browse-tag-reveal");
+  const picker = d.querySelector(".tags-popover");
+  const coast = picker.querySelector('input[value="coast"]');
+  const weekend = picker.querySelector('input[value="weekend"]');
+  assert.equal(coast.checked, true);
+  assert.equal(weekend.checked, false);
+  weekend.click();
+  coast.click();
+  assert.deepEqual(writes.map(([body]) => [body.mode, body.tag_ids[0]]), [["add", "weekend"], ["remove", "coast"]]);
+  assert.ok(weekend.disabled && coast.disabled);
+  const saved = { ok: true, json: async () => ({ success: true }) };
+  writes[1][1](saved);
+  writes[0][1](saved);
+  await flush();
+  assert.equal(picker.isConnected, true);
+  assert.equal(weekend.checked, true);
+  assert.equal(coast.checked, false);
+  assert.equal(d.querySelector("#browse-tag-assigned .label-chip")?.firstChild.textContent, "Weekend");
+  picker.querySelector(".destination-done").click();
+  assert.equal(picker.isConnected, false);
+  assert.equal(d.activeElement.id, "browse-tag-reveal");
 });
 
 test("Home starts with the newest video and rotates until paused", async (t) => {

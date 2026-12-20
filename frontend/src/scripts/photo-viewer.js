@@ -114,11 +114,7 @@ function show(PhotoSwipe, items, { id, autoplay, findReturnFocus, getTags, loadT
   }
 
   function toggleTags() {
-    if (titleActions.isOpen(tagButton)) {
-      titleActions.close();
-      return;
-    }
-    titleActions.openTags(tagButton, items[pswp.currIndex], {
+    titleActions.toggleTags(tagButton, items[pswp.currIndex], {
       container: pswp.element, tagScope: "photo", getTags, loadTags,
       onChanged(item) {
         if (items[pswp.currIndex].id === item.id) showTags(item);
@@ -165,7 +161,7 @@ function show(PhotoSwipe, items, { id, autoplay, findReturnFocus, getTags, loadT
     if (event.altKey || event.ctrlKey || event.metaKey || event.defaultPrevented) return;
     const key = event.key.length === 1 ? event.key.toLowerCase() : event.key;
     if (titleActions.isOpen(tagButton)) {
-      if (key === "t" && !event.target.matches("input, textarea, [contenteditable]")) {
+      if (key === "t" && !event.target.matches("input:not([type='checkbox']), textarea, [contenteditable]")) {
         event.preventDefault();
         titleActions.close();
       }

@@ -948,14 +948,7 @@
       save.innerHTML = icon(saved(item) ? "check" : "plus") + "<span>Save to</span>";
       save.setAttribute("aria-pressed", String(saved(item)));
       save.onclick = event => openDestinationPicker(item, event.currentTarget);
-      tagButton.onclick = event => {
-        const anchor = event.currentTarget;
-        const wasOpen = titleActions.isOpen(anchor);
-        titleActions.close(false);
-        if (!wasOpen) titleActions.openTags(anchor, target, {
-          trigger: anchor, getTags: () => tags, onChanged: () => updateBrowseTags(item, target),
-        });
-      };
+      tagButton.onclick = () => titleActions.toggleTags(tagButton, target, browseTagOptions(item, target));
       $("hero-info").classList.toggle("hidden", Boolean(!selected && channel && !selectedChannel));
       $("hero-channel").classList.toggle("hidden", Boolean(selected) || !channel || Boolean(selectedChannel));
       $("hero-channel").onclick = () => spotlightChannel(channel);
@@ -1106,23 +1099,28 @@
       }
     };
   }
-  function updateBrowseTags(item, target) {
-    if (item.id === target.id) item.tags = target.tags;
-    const file = mediaById.get(target.id);
-    if (file) file.tags = target.tags;
-    populateDiscoveryFilters();
-    if (modern) render();
+  function browseTagOptions(item, target) {
+    return {
+      getTags: () => tags,
+      onChanged() {
+        if (item.id === target.id) item.tags = target.tags;
+        const file = mediaById.get(target.id);
+        if (file) file.tags = target.tags;
+      },
+      onCommit() {
+        populateDiscoveryFilters();
+        if (modern) render();
+      },
+    };
   }
 
   function setupDetailTags(item, target) {
-    titleActions.bindTags({
-      row: $("browse-tag-assigned"), reveal: $("browse-tag-reveal"), entry: $("browse-tag-entry"),
-      input: $("browse-tag-input"), add: $("browse-tag-add"), suggestions: $("browse-tag-suggestions"),
+    titleActions.bindTagSummary({
+      row: $("browse-tag-assigned"), reveal: $("browse-tag-reveal"),
       status: $("browse-manage-status"),
     }, target, {
-      getTags: () => tags,
+      ...browseTagOptions(item, target),
       active: () => modalItem === item,
-      onChanged: () => updateBrowseTags(item, target),
       onPaint: modern ? undefined : assigned => {
         const chips = assigned.map(tag => `<span class="modal-tag-chip">${esc(tag.name)}</span>`);
         chips.push(...(item.channels || []).map(channel => `<span class="modal-tag-chip channel">${esc(channel.name)}</span>`));

@@ -250,134 +250,238 @@
     });
   }
 
-  function bindTags(elements, item, options) {
-    const { row, reveal, entry, input, add, suggestions, status } = elements;
-    const { getTags, loadTags, onChanged, onPaint, tagScope = "video", active = () => row.isConnected } = options;
-    let saving = false;
-    let loading = false;
+  const tagWrites = new Map();
+  const tagKey = (item, tagId) => JSON.stringify([item.id, tagId]);
+  const hasTag = (item, tagId) => (item.tags || []).some(tag => tag.id === tagId);
 
-    function chips() {
+  function updateAssignment(item, tag, checked) {
+    const assigned = (item.tags || []).filter(entry => entry.id !== tag.id);
+    item.tags = checked ? [...assigned, tag] : assigned;
+  }
+
+  async function setTag(item, tag, checked) {
+    const key = tagKey(item, tag.id);
+    if (tagWrites.has(key) || hasTag(item, tag.id) === checked) return false;
+    const request = requestJSON("/api/admin/tags/assign", {
+      method: "POST", body: { item_id: item.id, tag_ids: [tag.id], mode: checked ? "add" : "remove" },
+    });
+    tagWrites.set(key, checked);
+    let saved = false;
+    try {
+      await request;
+      updateAssignment(item, tag, checked);
+      saved = true;
+      return true;
+    } finally {
+      tagWrites.delete(key);
+      popup?.refreshTags?.(item, tag, saved ? checked : undefined);
+    }
+  }
+
+  function toggleTags(anchor, item, options) {
+    const open = isOpen(anchor);
+    close(open);
+    if (!open) openTags(anchor, item, options);
+  }
+
+  function bindTagSummary({ row, reveal, status }, item, options) {
+    const active = options.active || (() => row.isConnected);
+    function paint() {
       const assigned = item.tags || [];
-      row.innerHTML = assigned.map(tag => `<span class="label-chip">${esc(tag.name)}<button type="button" data-tag-remove="${esc(tag.id)}" aria-label="Remove tag ${esc(tag.name)}">×</button></span>`).join("");
-      onPaint?.(assigned);
+      row.innerHTML = assigned.map(tag =>
+        `<span class="label-chip">${esc(tag.name)}<button type="button" data-tag-remove="${esc(tag.id)}" aria-label="Remove tag ${esc(tag.name)}">×</button></span>`).join("");
+      options.onPaint?.(assigned);
     }
 
-    function toggle(show, focus = true) {
-      entry.classList.toggle("hidden", !show);
-      reveal.setAttribute("aria-expanded", String(show));
-      suggestions.classList.add("hidden");
-      input.value = "";
-      if (focus) (show ? input : reveal).focus({ preventScroll: true });
-    }
-
-    function suggest() {
-      if (loading) return;
-      const query = input.value.trim().toLocaleLowerCase();
-      const matches = getTags().filter(tag => tag.name.toLocaleLowerCase().includes(query) &&
-        !(item.tags || []).some(assigned => assigned.id === tag.id)).slice(0, 8);
-      suggestions.innerHTML = matches.map(tag => `<button type="button" data-tag-add="${esc(tag.id)}">${esc(tag.name)} <small>${esc(tag.category)}</small></button>`).join("");
-      suggestions.classList.toggle("hidden", !matches.length);
-    }
-
-    async function change(mode, tag, name) {
-      if (saving || loading || (!tag && !name)) return;
-      saving = true;
+    paint();
+    reveal.onclick = () => toggleTags(reveal, item, {
+      ...options,
+      onChanged() {
+        if (active()) paint();
+        options.onChanged?.(item);
+      },
+      onLoaded() {
+        if (active()) paint();
+        options.onLoaded?.(item);
+      },
+    });
+    row.onclick = async event => {
+      const button = event.target.closest("[data-tag-remove]");
+      const tag = button && item.tags?.find(entry => entry.id === button.dataset.tagRemove);
+      if (!tag) return;
+      button.disabled = true;
       status.textContent = "";
       try {
-        if (!tag) {
-          tag = await requestJSON("/api/admin/tags", {
-            method: "POST", body: { name, category: "Custom", color: "#8b7cff", description: "", ...(tagScope === "photo" ? { scope: tagScope } : {}) },
-          });
-          getTags().push(tag);
-        }
-        const current = item.tags || [];
-        if (mode === "remove" || !current.some(entry => entry.id === tag.id)) {
-          await requestJSON("/api/admin/tags/assign", {
-            method: "POST", body: { item_id: item.id, tag_ids: [tag.id], mode },
-          });
-          item.tags = mode === "add" ? [...current, tag] : current.filter(entry => entry.id !== tag.id);
-        }
-        onChanged?.(item);
+        if (!await setTag(item, tag, false)) return;
         if (active()) {
-          chips();
-          toggle(false);
+          const focused = document.activeElement === button || document.activeElement === document.body;
+          paint();
+          if (focused) reveal.focus({ preventScroll: true });
         }
+        options.onChanged?.(item);
+        options.onCommit?.(item);
       } catch (error) {
         if (active()) status.textContent = error.message;
       } finally {
-        saving = false;
-      }
-    }
-
-    function addNamedTag() {
-      const name = input.value.trim();
-      if (name) change("add", getTags().find(tag => tag.name.toLocaleLowerCase() === name.toLocaleLowerCase()), name);
-    }
-
-    status.textContent = "";
-    input.disabled = add.disabled = false;
-    toggle(false, false);
-    chips();
-    reveal.onclick = async () => {
-      const open = entry.classList.contains("hidden");
-      toggle(open);
-      if (!open) return;
-      if (!loadTags || loading) return suggest();
-      loading = true;
-      add.disabled = true;
-      status.textContent = "Loading tags…";
-      try {
-        await loadTags();
-        if (active()) status.textContent = "";
-      } catch (error) {
-        if (active()) status.textContent = error.message;
-      } finally {
-        loading = false;
-        if (active()) {
-          add.disabled = false;
-          chips();
-          if (!entry.classList.contains("hidden")) suggest();
-        }
+        button.disabled = false;
       }
     };
-    input.oninput = suggest;
-    entry.onkeydown = event => {
-      if (event.key === "Escape") {
-        event.preventDefault();
-        toggle(false);
-      } else if (event.key === "Enter" && event.target === input) {
-        event.preventDefault();
-        addNamedTag();
-      }
-    };
-    add.onclick = addNamedTag;
-    suggestions.onclick = event => {
-      const match = event.target.closest("[data-tag-add]");
-      if (match) change("add", getTags().find(tag => tag.id === match.dataset.tagAdd));
-    };
-    row.onclick = event => {
-      const button = event.target.closest("[data-tag-remove]");
-      if (button) change("remove", (item.tags || []).find(tag => tag.id === button.dataset.tagRemove));
-    };
+    return paint;
   }
 
   function openTags(anchor, item, options) {
+    const { getTags, loadTags, onChanged, onCommit, tagScope = "video" } = options;
+    let loading = Boolean(loadTags);
+    let creating = false;
+    let dirty = false;
     const { panel, position } = mount(anchor, `
       <header><strong>Tags</strong><button class="text-button destination-done" type="button">Done</button></header>
-      <div class="title-tags">
-        <div class="label-chip-row"><div class="label-chip-row" data-tags-assigned></div><button class="label-reveal" type="button"><span aria-hidden="true">＋</span> Add tag</button></div>
-        <div class="label-entry hidden"><input class="form-input" aria-label="Search or create a tag" placeholder="Find or create a tag" autocomplete="off"><button class="btn-info" type="button">Add</button><div class="label-suggestions hidden"></div></div>
-        <p class="destination-status" role="status"></p>
-      </div>`, { ...options, className: "tags-popover", label: "Tags" });
-    const reveal = panel.querySelector(".label-reveal");
-    bindTags({
-      row: panel.querySelector("[data-tags-assigned]"), reveal, entry: panel.querySelector(".label-entry"),
-      input: panel.querySelector("input"), add: panel.querySelector(".label-entry button"),
-      suggestions: panel.querySelector(".label-suggestions"), status: panel.querySelector(".destination-status"),
-    }, item, options);
-    position();
-    reveal.focus({ preventScroll: true });
+      <input class="form-input destination-search" type="search" placeholder="Find a tag" aria-label="Find a tag">
+      <div class="destination-options" role="group" aria-label="Available tags"></div>
+      <button class="destination-create" type="button"><span aria-hidden="true">＋</span> New tag</button>
+      <form class="destination-form hidden">
+        <input class="form-input" aria-label="Tag name" placeholder="Tag name" maxlength="80" required>
+        <button class="btn-info" type="submit">Create</button>
+        <button class="text-button destination-cancel" type="button">Cancel</button>
+      </form>
+      <p class="destination-status" role="status"></p>`, {
+      ...options, trigger: options.trigger || anchor, className: "destination-picker tags-popover", label: "Tags",
+      onClose() {
+        if (dirty) onCommit?.(item);
+        options.onClose?.();
+      },
+    });
+    const search = panel.querySelector(".destination-search");
+    const choices = panel.querySelector(".destination-options");
+    const create = panel.querySelector(".destination-create");
+    const form = panel.querySelector("form");
+    const nameField = form.querySelector("input");
+    const submit = form.querySelector('[type="submit"]');
+    const status = panel.querySelector(".destination-status");
+    const checkboxes = () => [...choices.querySelectorAll("input")];
+    const choiceFor = id => checkboxes().find(box => box.value === id);
+    const catalog = () => [...new Map([...(item.tags || []), ...getTags()].map(tag => [tag.id, tag])).values()];
+    const normalized = value => value.trim().toLocaleLowerCase();
+
+    function syncChoices() {
+      for (const box of checkboxes()) {
+        const key = tagKey(item, box.value);
+        const pending = tagWrites.has(key);
+        box.checked = pending ? tagWrites.get(key) : hasTag(item, box.value);
+        box.disabled = loading || pending;
+      }
+    }
+
+    popup.refreshTags = (changed, tag, checked) => {
+      if (changed.id !== item.id) return;
+      if (changed !== item && checked !== undefined) updateAssignment(item, tag, checked);
+      syncChoices();
+    };
+
+    function renderChoices() {
+      const focus = document.activeElement;
+      const focusedTag = choices.contains(focus) ? focus.value : "";
+      const scrollTop = choices.scrollTop;
+      const query = normalized(search.value);
+      const tags = catalog().filter(tag =>
+        normalized(tag.name).includes(query) || normalized(tag.category || "").includes(query)
+      ).sort((a, b) => a.name.localeCompare(b.name));
+      choices.innerHTML = tags.map(tag => `<label><input type="checkbox" value="${esc(tag.id)}"><span>${esc(tag.name)}</span><small>${esc(tag.category)}</small></label>`).join("") ||
+        (loading ? "" : `<p class="muted destination-empty">${query ? "No matching tags." : "Create your first tag."}</p>`);
+      create.disabled = loading;
+      syncChoices();
+      choices.scrollTop = scrollTop;
+      if (focusedTag) choiceFor(focusedTag)?.focus({ preventScroll: true });
+      position();
+    }
+
+    function changed() {
+      if (panel.isConnected) dirty = true;
+      onChanged?.(item);
+      if (!panel.isConnected) onCommit?.(item);
+    }
+
+    search.oninput = () => {
+      choices.scrollTop = 0;
+      renderChoices();
+    };
+    choices.onchange = async event => {
+      const input = event.target;
+      const tag = catalog().find(entry => entry.id === input.value);
+      if (!tag || loading || tagWrites.has(tagKey(item, tag.id))) return;
+      const focused = document.activeElement === input;
+      input.disabled = true;
+      status.textContent = "";
+      try {
+        if (await setTag(item, tag, input.checked)) changed();
+      } catch (error) {
+        status.textContent = error.message;
+        position();
+      } finally {
+        if (panel.isConnected) {
+          syncChoices();
+          if (focused && document.activeElement === document.body) choiceFor(tag.id)?.focus({ preventScroll: true });
+        }
+      }
+    };
+
+    function showCreate(show) {
+      create.classList.toggle("hidden", show);
+      form.classList.toggle("hidden", !show);
+      position();
+      (show ? nameField : create).focus({ preventScroll: true });
+    }
+
+    create.onclick = () => {
+      nameField.value = search.value.trim().slice(0, nameField.maxLength);
+      showCreate(true);
+    };
+    form.querySelector(".destination-cancel").onclick = () => showCreate(false);
+    form.onsubmit = async event => {
+      event.preventDefault();
+      const name = nameField.value.trim();
+      if (!name || creating || loading) return;
+      creating = submit.disabled = true;
+      status.textContent = "";
+      try {
+        let tag = catalog().find(entry => normalized(entry.name) === normalized(name));
+        if (!tag) {
+          tag = await requestJSON("/api/admin/tags", {
+            method: "POST", body: { name, category: "Custom", ...(tagScope === "photo" ? { scope: tagScope } : {}) },
+          });
+          getTags().push(tag);
+        }
+        await setTag(item, tag, true);
+        changed();
+        if (panel.isConnected) {
+          search.value = "";
+          showCreate(false);
+          renderChoices();
+          choiceFor(tag.id)?.focus();
+        }
+      } catch (error) {
+        status.textContent = error.message;
+        if (panel.isConnected) renderChoices();
+      } finally {
+        creating = submit.disabled = false;
+      }
+    };
+
+    renderChoices();
+    search.focus({ preventScroll: true });
+    if (loadTags) {
+      status.textContent = "Loading tags…";
+      loadTags().then(() => {
+        status.textContent = "";
+        if (panel.isConnected) options.onLoaded?.(item);
+      }).catch(error => {
+        status.textContent = error.message;
+      }).finally(() => {
+        loading = false;
+        if (panel.isConnected) renderChoices();
+      });
+    }
   }
 
-  root.SanflixTitleActions = { close, isOpen, listName, openDestinations, openChannelFromResults, bindTags, openTags };
+  root.SanflixTitleActions = { close, isOpen, listName, openDestinations, openChannelFromResults, bindTagSummary, toggleTags };
 })(window);

@@ -687,28 +687,34 @@
             }
 
             let playerTags = [];
+            let paintPlayerTags;
 
             async function loadPlayerTags(item) {
+                const assigned = item.tags;
                 const [tags, current] = await Promise.all([
                     requestJSON('/api/tags'), requestJSON('/api/media/' + encodeURIComponent(item.id)),
                 ]);
+                if (mediaData !== item) return;
                 playerTags = tags;
-                if (mediaData === item) item.tags = current.tags;
+                if (item.tags === assigned) item.tags = current.tags;
+            }
+
+            function playerTagOptions(item) {
+                return {
+                    getTags: () => playerTags, loadTags: () => loadPlayerTags(item),
+                    onClose: showControls,
+                };
             }
 
             function setupPlayerManageTools() {
                 const item = mediaData;
                 document.getElementById('player-rename').value = item.filename || '';
-                titleActions?.bindTags({
+                paintPlayerTags = titleActions?.bindTagSummary({
                     row: document.getElementById('player-tags'),
                     reveal: document.getElementById('player-tag-reveal'),
-                    entry: document.getElementById('player-tag-entry'),
-                    input: document.getElementById('player-tag-input'),
-                    add: document.getElementById('player-tag-add'),
-                    suggestions: document.getElementById('player-tag-suggestions'),
                     status: document.getElementById('player-manage-status'),
                 }, item, {
-                    getTags: () => playerTags, loadTags: () => loadPlayerTags(item),
+                    ...playerTagOptions(item),
                     active: () => mediaData === item && document.getElementById('metadata-panel').classList.contains('open'),
                 });
             }
@@ -757,12 +763,12 @@
 
             tagsButton?.addEventListener('click', () => {
                 const item = mediaData;
-                const wasOpen = titleActions.isOpen(tagsButton);
-                titleActions.close(false);
-                if (wasOpen || !item) return;
-                titleActions.openTags(tagsButton, item, {
-                    trigger: tagsButton, getTags: () => playerTags, loadTags: () => loadPlayerTags(item),
-                    onClose: showControls,
+                if (!item) return;
+                const paint = () => {
+                    if (mediaData === item && document.getElementById('metadata-panel').classList.contains('open')) paintPlayerTags?.();
+                };
+                titleActions.toggleTags(tagsButton, item, {
+                    ...playerTagOptions(item), onChanged: paint, onLoaded: paint,
                 });
             });
 

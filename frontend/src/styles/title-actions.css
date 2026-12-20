@@ -108,14 +108,4 @@
   align-items: center;
   color: var(--ink);
 }
-.title-tags .label-entry input { min-width: 0; }
-.title-tags .label-suggestions small { color: var(--muted); }
-.tags-popover .label-entry {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-}
-.tags-popover .label-suggestions {
-  position: static;
-  grid-column: 1 / -1;
-  max-height: min(12rem, 33dvh);
-}
+.tags-popover .destination-options { overscroll-behavior: contain; }
