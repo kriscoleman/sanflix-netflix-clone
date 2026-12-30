@@ -1,0 +1,16 @@
+---
+import Icon from "./Icon.astro";
+---
+<details class="filter-menu hidden" id="filter-menu" data-menu="filters">
+  <summary class="icon-button" title="Filter library" aria-label="Filter library"><Icon name="adjustments-horizontal" /></summary>
+  <div class="filter-panel" id="discovery-filters"><strong>Filters</strong>
+    <label>Library<select id="library-filter"><option value="">All libraries</option></select></label>
+    <label>Channel<select id="channel-filter"><option value="">All channels</option></select></label>
+    <div class="tag-filter-control">
+      <label for="tag-filter-input">Tags</label>
+      <div class="tag-filter-entry"><input id="tag-filter-input" list="tag-filter-options" autocomplete="off" placeholder="Find a tag" /><datalist id="tag-filter-options"></datalist><button id="tag-filter-add" type="button" class="btn-info">Add</button></div>
+    </div>
+    <label>Match tags<select id="tag-match"><option value="any">Any</option><option value="all">All</option></select></label>
+    <button id="clear-discovery-filters" class="text-button" type="button">Clear filters</button>
+  </div>
+</details>

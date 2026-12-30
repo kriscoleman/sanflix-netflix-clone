@@ -2,6 +2,7 @@
 
 import json
 import os
+import shutil
 import sqlite3
 import subprocess
 from pathlib import Path
@@ -16,6 +17,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import sanflix_test_env  # noqa: F401
 import app
 import catalog_store
+import generate_thumbnails
 import media_file_service
 import media_library_service
 import metadata_service
@@ -228,6 +230,152 @@ class MediaManagementTests(unittest.TestCase):
         self.assertTrue(all(len(item["tags"]) == 1 for item in tagged))
         self.assertTrue(catalog_store.delete_tag(self.catalog_db, tag["id"]))
         self.assertTrue(catalog_store.delete_channel(self.catalog_db, channel["id"]))
+
+    def test_photo_tags_are_separate_and_legacy_photo_assignments_follow_photos(self):
+        atomic_json(self.catalog, [
+            {"id": "still", "file": "media/Trip/Stairs.jpg", "filename": "Stairs.jpg", "category": "video"},
+            {"id": "movie", "file": "media/Stairs.mp4", "filename": "Stairs.mp4", "category": "movie"},
+        ])
+        video_tag = catalog_store.save_tag(self.catalog_db, {"name": "Travel"})
+        catalog_store.assign_tags(self.catalog_db, ["still", "movie"], [video_tag["id"]])
+        photo_tag, = self.client.get("/api/tags?scope=photo").json
+        self.assertEqual(photo_tag["name"], video_tag["name"])
+        self.assertNotEqual(photo_tag["id"], video_tag["id"])
+        self.assertEqual(photo_tag["item_count"], 1)
+        self.assertEqual(self.client.get("/api/tags").json[0]["item_count"], 1)
+        photos = {item["id"]: item for item in self.client.get("/api/media").json}
+        self.assertEqual(photos["still"]["media_type"], "image")
+        self.assertEqual([tag["id"] for tag in photos["still"]["tags"]], [photo_tag["id"]])
+        self.assertEqual([tag["id"] for tag in photos["movie"]["tags"]], [video_tag["id"]])
+
+        for ids, tag in [(["still"], video_tag), (["movie"], photo_tag), (["still", "movie"], photo_tag)]:
+            result = self.client.post("/api/admin/tags/assign", headers=self.headers,
+                                      json={"item_ids": ids, "tag_ids": [tag["id"]], "mode": "add"})
+            self.assertEqual(result.status_code, 400)
+        for tag, scope in [(photo_tag, "video"), (video_tag, "photo")]:
+            result = self.client.delete(f"/api/admin/tags/{tag['id']}?scope={scope}", headers=self.headers)
+            self.assertEqual(result.status_code, 404)
+        result = self.client.post("/api/admin/tags/assign", headers=self.headers,
+                                  json={"item_ids": ["still"], "tag_ids": [photo_tag["id"]], "mode": "remove"})
+        self.assertEqual(result.status_code, 200)
+        self.assertEqual(self.client.get("/api/media/still").json["tags"], [])
+        self.assertEqual(self.client.get("/api/media/movie").json["tags"][0]["id"], video_tag["id"])
+
+    def test_schema_v1_tags_upgrade_in_place(self):
+        path = self.database / "legacy.sqlite3"
+        with closing(sqlite3.connect(path)) as connection:
+            connection.executescript("""
+                CREATE TABLE tags (id TEXT PRIMARY KEY, name TEXT, category TEXT, color TEXT,
+                                   description TEXT, created_at REAL);
+                CREATE UNIQUE INDEX tags_name_category ON tags(lower(name), lower(category));
+                CREATE TABLE tag_categories (name TEXT PRIMARY KEY COLLATE NOCASE);
+                CREATE TABLE item_tags (item_id TEXT, tag_id TEXT REFERENCES tags(id),
+                                        PRIMARY KEY(item_id, tag_id));
+                INSERT INTO tag_categories VALUES ('Custom');
+                INSERT INTO tags VALUES ('travel', 'Travel', 'Custom', '#000000', '', 0);
+                INSERT INTO item_tags VALUES ('movie', 'travel');
+                PRAGMA user_version=1;
+            """)
+        video_tag, = catalog_store.list_tags(path)
+        self.assertEqual((video_tag["id"], video_tag["scope"], video_tag["item_count"]), ("travel", "video", 1))
+        photo_tag = catalog_store.save_tag(path, {"name": "Travel", "scope": "photo"})
+        self.assertNotEqual(photo_tag["id"], video_tag["id"])
+
+    @unittest.skipUnless(shutil.which("ffmpeg") and shutil.which("ffprobe"), "FFmpeg and FFprobe required")
+    def test_photo_scan_keeps_original_size_and_caches_uncropped_thumbnail(self):
+        photo = self.media / "Portrait.jpg"
+        subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "color=c=red:s=1200x2400",
+                        "-threads", "1", "-frames:v", "1", str(photo)], check=True)
+        original = photo.read_bytes()
+        with patch.object(generate_thumbnails, "THUMBNAILS_DIR", str(self.thumbnails)):
+            entry = scan_media.scan_file(str(photo), str(self.media), "photos")
+            again = scan_media.scan_file(str(photo), str(self.media), "photos")
+        self.assertEqual(entry["media_type"], "image")
+        self.assertEqual((entry["width"], entry["height"]), (1200, 2400))
+        self.assertEqual(entry["thumbnail"], again["thumbnail"])
+        thumb = self.thumbnails / Path(entry["thumbnail"]).name
+        streams = scan_media.get_metadata(thumb)["streams"]
+        self.assertEqual((streams[0]["width"], streams[0]["height"]), (480, 960))
+        self.assertEqual(photo.read_bytes(), original)
+
+    def test_addition_dates_survive_managed_and_mounted_library_rescans(self):
+        original = self.media / "Original.mp4"
+        original.write_bytes(b"video")
+        legacy = self.media / "Legacy.mp4"
+        legacy.write_bytes(b"video")
+        atomic_json(self.catalog, [
+            {"id": "old", "file": "media/Original.mp4", "title": "Original", "added_at": 10},
+            {"id": "legacy", "file": "media/Legacy.mp4", "title": "Legacy"},
+        ])
+        legacy_date = self.client.get("/api/media/legacy").json["added_at"]
+        self.assertGreater(legacy_date, 0)
+        (self.media / "New.mp4").write_bytes(b"video")
+        with (
+            patch.multiple(scan_media, BASE_DIR=str(self.root), MEDIA_DIR=str(self.media),
+                           DATABASE_DIR=str(self.database), DATABASE_FILE=str(self.catalog)),
+            patch.object(scan_media.shutil, "which", return_value="/usr/bin/mock"),
+            patch.object(scan_media, "get_metadata", return_value={"streams": [{"codec_type": "video"}]}),
+            patch.object(scan_media, "generate_thumbnail", return_value=None),
+            patch.object(scan_media, "artwork_for", return_value={}),
+        ):
+            first = {item["filename"]: item["added_at"] for item in scan_media.scan_media()}
+            second = {item["filename"]: item["added_at"] for item in scan_media.scan_media()}
+        self.assertEqual(first, second)
+        self.assertEqual(second["Original.mp4"], 10)
+        self.assertEqual(second["Legacy.mp4"], legacy_date)
+        self.assertGreater(second["New.mp4"], 10)
+
+        mount = self.root / "mounted"
+        mount.mkdir()
+        library = self.add_library("Mounted", mount)
+        external = self.put_catalog_item(library, "External.mp4")
+        rescanned = self.put_catalog_item(library, "External.mp4")
+        self.assertEqual(rescanned["added_at"], external["added_at"])
+        catalog = {item["filename"]: item["added_at"] for item in self.client.get("/api/media").json}
+        self.assertEqual(catalog, {**second, "External.mp4": external["added_at"]})
+
+    def test_create_channel_with_titles_and_edit_membership_individually(self):
+        atomic_json(self.catalog, [
+            {"id": name, "file": f"media/movies/{name}.mp4", "title": name}
+            for name in ("one", "two", "three")
+        ])
+        route = "/api/admin/channels"
+        invalid = self.client.post(route, json={"name": "Missing", "item_ids": ["unknown"]}, headers=self.headers)
+        self.assertEqual(invalid.status_code, 404)
+        self.assertEqual(self.client.get("/api/channels").json, [])
+
+        created = self.client.post(route, json={"name": "Late night", "item_ids": ["two", "one"]}, headers=self.headers)
+        self.assertEqual(created.status_code, 201)
+        self.assertEqual(created.json["items"], ["two", "one"])
+        route += f"/{created.json['id']}/items"
+        added = self.client.patch(route, json={"mode": "add", "item_ids": ["three", "two"]}, headers=self.headers)
+        self.assertEqual(added.json["items"], ["two", "one", "three"])
+        removed = self.client.patch(route, json={"mode": "remove", "item_ids": ["one"]}, headers=self.headers)
+        self.assertEqual(removed.json["items"], ["two", "three"])
+        self.assertEqual(self.client.get("/api/channels").json[0]["items"], ["two", "three"])
+
+        emptied = self.client.put(route, json={"item_ids": []}, headers=self.headers)
+        self.assertEqual(emptied.json, {"success": True})
+        self.assertEqual(self.client.get("/api/channels").json[0]["items"], [])
+
+    def test_rename_managed_file_preserves_tags_and_channels(self):
+        original = self.media / "Film.mp4"
+        original.write_bytes(b"video-bytes")
+        file_path = "media/Film.mp4"
+        media_id = scan_media.generate_id(file_path)
+        atomic_json(self.catalog, [{"id": media_id, "file": file_path, "filename": original.name, "title": "Film"}])
+        tag = catalog_store.save_tag(self.catalog_db, {"name": "Drama", "category": "Genre", "color": "#ffaa00"})
+        catalog_store.assign_tags(self.catalog_db, [media_id], [tag["id"]], "add")
+        catalog_store.save_channel(self.catalog_db, {"name": "Movies"}, item_ids=[media_id])
+
+        response = self.client.post(f"/api/admin/media/{media_id}/rename", json={"filename": "New.mp4"}, headers=self.headers)
+        self.assertEqual(response.status_code, 200, response.get_data(as_text=True))
+        self.assertFalse(original.exists())
+        self.assertEqual((self.media / "New.mp4").read_bytes(), b"video-bytes")
+        self.assertEqual(response.json["filename"], "New.mp4")
+        self.assertEqual(response.json["id"], scan_media.generate_id("media/New.mp4"))
+        self.assertEqual(response.json["tags"][0]["id"], tag["id"])
+        self.assertEqual(self.client.get("/api/channels").json[0]["items"], [response.json["id"]])
 
     def test_database_migration_is_versioned_and_idempotent(self):
         catalog_store.initialize(self.catalog_db, self.media)

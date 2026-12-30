@@ -2,13 +2,14 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
+    <meta name="application-name" content="{{ app_name }}" />
     <meta name="csrf-token" content="{{ csrf_token() }}" />
     <meta
       name="viewport"
       content="width=device-width, initial-scale=1, viewport-fit=cover"
     />
     <meta name="theme-color" content="#0c0e14" />
-    <title>FLIXX — Your next great watch</title>
+    <title>{{ app_name }}</title>
     <meta
       name="description"
       content="Your movies, shows and music. All in one place."
@@ -20,8 +21,8 @@
   <body class="glass-ui">
     <a class="skip-link" href="#content">Skip to library</a>
     <header class="navbar" id="navbar">
-      <a href="/" class="logo" aria-label="FLIXX home"
-        >FLI<span>XX</span></a
+      <a href="/" class="logo" aria-label="{{ app_name }} home"
+        >{{ app_name }}</a
       >
       <nav class="nav-links" aria-label="Main navigation">
         <a href="#all" class="nav-link active" data-filter="all">Home</a
@@ -90,7 +91,22 @@
       ><a href="#channels" class="nav-link" data-filter="channels">Channels</a
       ><a href="#hub" class="nav-link" data-filter="hub">Collections</a>
     </nav>
-    <div class="tab-settings-modal hidden" id="tab-settings-modal" role="dialog" aria-modal="true" aria-labelledby="tab-settings-title"><div class="tab-settings-card"><button id="tab-settings-close" class="modal-close" type="button" aria-label="Close tab settings">×</button><h2 id="tab-settings-title">Configure tabs</h2><p>Choose which sections appear in navigation.</p><div id="tab-settings-options"></div></div></div>
+    <div class="tab-settings-modal hidden" id="tab-settings-modal" role="dialog" aria-modal="true" aria-labelledby="tab-settings-title"><div class="tab-settings-card"><button id="tab-settings-close" class="modal-close" type="button" aria-label="Close tab settings">×</button><h2 id="tab-settings-title">Configure tabs</h2><p>Choose which sections appear in navigation.</p><div id="tab-settings-options"></div>
+      <h2 class="playback-settings-heading">Playback settings</h2>
+      <label for="resume-mode">Resume where I left off</label>
+      <select id="resume-mode">
+        <option value="always">Always</option>
+        <option value="limited">For a limited time</option>
+        <option value="never">Never</option>
+      </select>
+      <div class="resume-limit hidden" id="resume-limit">
+        <label for="resume-amount">Remember my place for</label>
+        <div>
+          <input id="resume-amount" type="number" min="1" max="999" step="1" value="6" required />
+          <select id="resume-unit" aria-label="Unit of time"><option value="days">days</option><option value="weeks">weeks</option><option value="months">months</option></select>
+        </div>
+      </div>
+    </div></div>
     <section class="hero" id="hero" aria-label="Featured in your library">
       <div class="hero-background" id="hero-bg"></div>
       <div class="hero-gradient"></div>
@@ -225,11 +241,11 @@
       <button class="gallery-prev" id="gallery-prev" aria-label="Previous photo">‹</button><img id="gallery-image" alt=""><button class="gallery-next" id="gallery-next" aria-label="Next photo">›</button>
     </div>
     <footer class="footer">
-      <a class="logo" href="/">FLI<span>XX</span></a>
+      {% if modern_ui_available() %}<a href="/interface/modern">Try the modern interface</a>{% endif %}
+      <a class="logo" href="/">{{ app_name }}</a>
       <p>Your library. Your cinema.</p>
       <p class="network-link hidden" id="network-link"></p>
       <div>
-        <strong>{% include '_credit.html' %}</strong> ·
         <a href="#" id="shares-link">Shared links</a>
       </div>
     </footer>
@@ -281,9 +297,16 @@
           <p class="eyebrow" id="modal-category"></p>
           <h2 id="modal-title" class="modal-title" contenteditable="true" aria-label="Edit filename" title="Click title to rename; press Enter to save"></h2>
           <div id="modal-meta" class="modal-meta"></div>
-          <div class="inline-labels"><div class="label-chip-row" id="browse-tag-row"><div id="browse-tag-assigned" class="label-chip-row"></div><button id="browse-tag-reveal" class="label-reveal" type="button" aria-label="Add label">+</button></div><div class="label-entry hidden" id="browse-tag-entry"><input id="browse-tag-input" class="form-input" placeholder="Search or create a label…" autocomplete="off"><button id="browse-tag-add" type="button" aria-label="Add label">Add</button><div id="browse-tag-suggestions" class="label-suggestions hidden"></div></div><div id="browse-manage-status" class="form-status" role="status"></div></div>
+          <div class="inline-labels">
+            <div class="label-chip-row">
+              <div id="browse-tag-assigned" class="label-chip-row"></div>
+              <button id="browse-tag-reveal" class="label-reveal" type="button" aria-expanded="false" aria-haspopup="dialog">Manage tags</button>
+            </div>
+            <div id="browse-manage-status" class="form-status" role="status"></div>
+          </div>
           <div class="modal-actions">
             <button class="btn-play" id="modal-play">▶ Play</button
+            ><button class="btn-info hidden" id="detail-upscale" type="button" aria-describedby="detail-upscale-status"><span data-upscale-label>Upscale to 1080p</span></button
             ><button class="btn-info" id="modal-fav" aria-pressed="false">
               ＋ My List</button
             ><button
@@ -306,6 +329,7 @@
               </svg>
             </button>
           </div>
+          <p class="upscale-status hidden" id="detail-upscale-status" role="status"></p>
           <p id="modal-description" class="modal-description"></p>
           <dl id="modal-facts" class="modal-facts" aria-label="Title metadata"></dl>
           <div id="modal-tags" class="modal-tags" aria-label="Tags and channels"></div>
@@ -397,7 +421,7 @@
           <p class="muted">Add directories already mounted on this server. Scanning indexes files in place.</p>
           <form id="library-form" class="admin-form manager-form">
             <div><label for="library-name">Library name</label><input class="form-input" id="library-name" maxlength="100" required placeholder="Movies on NAS" /></div>
-            <div><label for="library-path">Mounted path on server</label><input class="form-input" id="library-path" required placeholder="/media/movies" /><small>Use the path as it appears inside the FLIXX container or host process.</small></div>
+            <div><label for="library-path">Mounted path on server</label><input class="form-input" id="library-path" required placeholder="/media/movies" /><small>Use the path as it appears inside the {{ app_name }} container or host process.</small></div>
             <div><label for="library-type">Content type</label><select id="library-type"><option value="mixed">Mixed media</option><option value="movies">Movies</option><option value="series">TV shows</option><option value="videos">General videos</option><option value="music">Music</option><option value="photos">Photos</option><option value="hub">Hub collection</option></select></div>
             <label class="manager-check"><input type="checkbox" id="library-writable" /> Allow explicit file and metadata changes</label>
             <label class="manager-check"><input type="checkbox" id="library-symlinks" /> Allow following symlinks outside this library</label>
@@ -471,11 +495,11 @@
           </form>
           <div id="channel-list" class="manager-list"></div>
           <form id="channel-from-tags-form" class="manager-quick-tools">
-            <h4>Create a channel from labels</h4>
+            <h4>Create a channel from tags</h4>
             <label for="channel-tag-name">Channel name</label><input id="channel-tag-name" class="form-input" maxlength="100" required placeholder="e.g. Superhero watchlist">
-            <label for="channel-tag-source">Labels</label><select id="channel-tag-source" multiple size="5"></select>
-            <label for="channel-tag-match">Include titles with</label><select id="channel-tag-match"><option value="all">All selected labels</option><option value="any">Any selected label</option></select>
-            <button type="submit" class="btn-info">Create channel from labels</button><div id="channel-from-tags-status" class="form-status" role="status"></div>
+            <label for="channel-tag-source">Tags</label><select id="channel-tag-source" multiple size="5"></select>
+            <label for="channel-tag-match">Include titles with</label><select id="channel-tag-match"><option value="all">All selected tags</option><option value="any">Any selected tag</option></select>
+            <button type="submit" class="btn-info">Create channel from tags</button><div id="channel-from-tags-status" class="form-status" role="status"></div>
           </form>
         </section>
       </div>
@@ -559,6 +583,8 @@
       </div>
     </div>
     <script src="/static/common.js"></script>
+    <script src="/static/upscale.js"></script>
+    <script src="/static/title-actions.js"></script>
     <script src="/static/script.js"></script>
     <script src="/static/admin.js"></script>
     <script src="/static/share-dialog.js"></script>

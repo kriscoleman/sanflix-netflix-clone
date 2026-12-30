@@ -1,0 +1,110 @@
+---
+import Shell from "../layouts/Shell.astro";
+import Header from "../components/Header.astro";
+import Footer from "../components/Footer.astro";
+import Icon from "../components/Icon.astro";
+import PreviewSound from "../components/PreviewSound.astro";
+import Shelf from "../components/Shelf.astro";
+import BrowseDialogs from "../components/BrowseDialogs.astro";
+import ManagementDialogs from "../components/ManagementDialogs.astro";
+import PhotoLibrary from "../components/PhotoLibrary.astro";
+import "../styles/browse.css";
+import "../styles/title-actions.css";
+import "../styles/photos.css";
+
+const shelves = [
+  ["search-results", "Search results", "search-grid"],
+  ["continue-watching-section", "Continue Watching", "continue-watching"],
+  ["movies-section", "Movies", "movies-grid", "movie"],
+  ["series-section", "Series", "series-grid", "series"],
+  ["favorites-section", "My List", "favorites-grid", "favorites"],
+  ["music-section", "Music", "music-grid", "music"],
+  ["videos-section", "Videos", "videos-grid", "video"],
+  ["collections-section", "Collections", "collections-grid", "hub"],
+  ["history-section", "Watch Again", "history-grid"],
+];
+---
+<Shell bodyClass="catalog-page">
+  <div id="browse-surface">
+  <Header />
+  <main id="catalog" class="catalog" tabindex="-1">
+    <section class="hero" id="hero" aria-labelledby="hero-title">
+      <div class="hero-background" id="hero-bg"></div>
+      <div class="hero-gradient"></div>
+      <div class="hero-content" aria-live="polite">
+        <p class="hero-eyebrow hidden" id="hero-kicker"><span aria-hidden="true"></span><span id="hero-badge">Featured</span></p>
+        <h1 class="hero-title" id="hero-title">Library</h1>
+        <div class="hero-meta" id="hero-meta"></div>
+        <p class="hero-description" id="hero-description"></p>
+        <div class="hero-actions" id="hero-actions">
+          <button class="btn-play hidden" id="hero-play" type="button" disabled><Icon name="play-solid" /> Play</button>
+          <button class="btn-info hidden" id="hero-info" type="button" disabled><Icon name="information-circle" /> Details</button>
+          <button class="btn-info hero-utility hidden" id="hero-save" type="button" aria-label="Save to lists and channels" aria-expanded="false" aria-haspopup="dialog"><Icon name="plus" /> <span>Save to</span></button>
+          <button class="btn-info hero-utility hidden" id="hero-tags" type="button" aria-label="Tags" aria-expanded="false" aria-haspopup="dialog"><Icon name="tag" /> <span>Tags</span></button>
+          <button class="btn-info hidden" id="hero-channel" type="button"><Icon name="rectangle-stack" /> View channel</button>
+          <button class="btn-play hidden" id="hero-manage" type="button"><Icon name="plus" /> Add media</button>
+          <button class="btn-info hidden" id="hero-connect" type="button"><Icon name="folder-plus" /> Connect folder</button>
+        </div>
+      </div>
+      <div class="hero-pagination hidden" id="hero-pagination">
+        <PreviewSound id="hero-preview-sound" />
+        <button type="button" class="icon-button hidden" id="hero-rotation" data-paused="false" aria-label="Pause featured rotation" title="Pause featured rotation">
+          <Icon name="pause-solid" class="rotation-pause" />
+          <Icon name="play-solid" class="rotation-resume" />
+        </button>
+        <span id="hero-position"></span>
+        <button type="button" class="icon-button" id="hero-prev" aria-label="Previous featured title"><Icon name="chevron-left" /></button>
+        <button type="button" class="icon-button" id="hero-next" aria-label="Next featured title"><Icon name="chevron-right" /></button>
+        <button type="button" class="icon-button" id="hide-featured" aria-controls="hero" aria-expanded="true" aria-label="Hide featured preview" title="Hide featured preview"><Icon name="chevron-up" /></button>
+      </div>
+    </section>
+    <div class="featured-reveal hidden" id="featured-reveal">
+      <button type="button" class="btn-info" id="show-featured" aria-controls="hero" aria-expanded="false"><Icon name="chevron-down" /> Show featured preview</button>
+    </div>
+    <div id="loading-skeleton" class="loading-skeleton" role="status" aria-label="Loading library">
+      <div class="skeleton skeleton-row-title"></div>
+      <div class="skeleton-cards">{Array.from({ length: 5 }, () => <div class="skeleton skeleton-card"></div>)}</div>
+    </div>
+    <section class="catalog-content" id="content" tabindex="-1">
+      <header class="browse-heading" id="browse-heading">
+        <div>
+          <h2 id="browse-title">Library</h2>
+          <p id="browse-count" class="muted" role="status"></p>
+        </div>
+        <div class="browse-controls">
+          <button class="btn-info hidden" id="create-search-channel" type="button" aria-haspopup="dialog" aria-expanded="false"><Icon name="plus" /> Add to channel</button>
+          <label class="sort-control hidden" id="sort-control"><span class="sr-only">Sort by</span>
+            <select id="sort-select"><option value="default">Library order</option><option value="az">Title A–Z</option><option value="za">Title Z–A</option><option value="short">Shortest first</option></select>
+          </label>
+        </div>
+      </header>
+      <div id="active-tag-filters" class="active-tag-filters" aria-live="polite"></div>
+      <nav id="channel-shortcuts" class="channel-shortcuts hidden" aria-label="Curated channels"></nav>
+      {shelves.map(([id, title, grid, category]) => <Shelf id={id} title={title} grid={grid} category={category} search={id === "search-results"} />)}
+      <PhotoLibrary />
+      <section class="content-row hidden" id="channels-section"><h2 class="row-title">Channels</h2><div id="channels-page"></div></section>
+      <section class="empty-state hidden" id="empty-state">
+        <div class="empty-icon"><Icon name="rectangle-stack" /></div>
+        <div><h2 id="empty-title"></h2><p id="empty-description"></p></div>
+        <button class="btn-info hidden" id="empty-action" type="button">Back to home</button>
+      </section>
+    </section>
+  </main>
+  <Footer browse />
+  </div>
+  <BrowseDialogs />
+  <ManagementDialogs />
+  <script is:inline src="/static/common.js"></script>
+  <script is:inline src="/static/upscale.js"></script>
+  <script is:inline src="/static/title-actions.js"></script>
+  <script is:inline src="/static/playback-queue.js"></script>
+  <script is:inline src="/static/browse-previews.js"></script>
+  <script is:inline src="/static/photo-library.js"></script>
+  <script is:inline src="/static/script.js"></script>
+  <script is:inline src="/static/admin.js"></script>
+  <script is:inline src="/static/share-dialog.js"></script>
+  <script is:inline src="/static/tv-navigation.js"></script>
+  <script>
+    import "../scripts/photo-viewer.js";
+  </script>
+</Shell>

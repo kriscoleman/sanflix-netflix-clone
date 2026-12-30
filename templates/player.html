@@ -2,12 +2,13 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
+    <meta name="application-name" content="{{ app_name }}" />
     <meta name="csrf-token" content="{{ csrf_token() }}" />
     <meta
       name="viewport"
       content="width=device-width, initial-scale=1, viewport-fit=cover"
     />
-    <title>FLIXX Player</title>
+    <title>Now playing — {{ app_name }}</title>
     <link rel="stylesheet" href="/static/style.css" />
     <link rel="stylesheet" href="/static/player-base.css" />
 
@@ -23,7 +24,7 @@
       role="status"
       aria-live="polite"
     >
-      <div class="loading-brand">SAN<span>FLIX</span></div>
+      <div class="loading-brand">{{ app_name }}</div>
       <div class="spinner"></div>
     </div>
 
@@ -139,6 +140,7 @@
           <div class="player-show-info" id="player-show-info"></div>
           <div class="player-show-info" id="player-episode-number"></div>
           <div class="player-show-info" id="playback-mode" aria-live="polite"></div>
+          <div class="player-show-info hidden" id="player-upscale-status" role="status"></div>
         </div>
         <button class="ctrl-btn hidden" id="btn-episode-numbers" type="button" aria-label="Hide episode numbers" aria-pressed="false" title="Hide episode numbers">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z"></path><circle cx="12" cy="12" r="3"></circle></svg>
@@ -335,6 +337,7 @@
             >
               <span class="hls-icon-label">HLS</span>
             </button>
+            <button class="ctrl-btn hidden" id="player-upscale" type="button" data-compact aria-describedby="player-upscale-status"><span class="hls-icon-label" data-upscale-label>1080p</span></button>
 
             <!-- Info -->
             <button class="ctrl-btn" id="btn-metadata" aria-label="Video info">
@@ -386,15 +389,15 @@
         &times;
       </button>
       <h3 id="meta-title">Video Info</h3>
-      <section class="player-manage-tools"><div class="label-chip-row" id="player-tag-row"><div id="player-tags" class="label-chip-row"></div><button id="player-tag-reveal" class="label-reveal" type="button" aria-label="Add label">+</button></div>
-        <div class="label-entry hidden" id="player-tag-entry"><input id="player-tag-input" class="form-input" placeholder="Search or create a label…" autocomplete="off"><button id="player-tag-add" type="button" aria-label="Add label">Add</button><div id="player-tag-suggestions" class="label-suggestions hidden"></div></div>
+      <section class="player-manage-tools">
+        <h4>Tags</h4>
+        <div class="label-chip-row"><div id="player-tags" class="label-chip-row"></div><button id="player-tag-reveal" class="label-reveal" type="button" aria-expanded="false" aria-haspopup="dialog">Manage tags</button></div>
         <div id="player-manage-status" role="status"></div>
       </section>
       <div id="meta-items"></div>
       <section class="player-manage-tools"><h4>File</h4>
         <label for="player-rename">Filename</label><input id="player-rename" class="form-input" aria-label="Filename"><button class="btn-info" id="player-rename-btn" type="button">Save filename</button>
       </section>
-      <p class="site-credit">{% include '_credit.html' %}</p>
     </div>
 
     <!-- Episode Sidebar -->
@@ -416,6 +419,8 @@
     </div>
     <script src="/static/vendor/hls.min.js"></script>
     <script src="/static/common.js"></script>
+    <script src="/static/upscale.js"></script>
+    <script src="/static/title-actions.js"></script>
     <script
       id="player-config"
       data-media-id="{{ media_id }}"

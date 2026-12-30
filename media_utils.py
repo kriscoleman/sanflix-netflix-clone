@@ -18,6 +18,11 @@ _locks = {}
 _locks_guard = threading.Lock()
 
 
+def is_photo_item(item):
+    return (item.get("media_type") == "image" or item.get("category") == "photo"
+            or Path(item.get("filename") or item.get("file") or "").suffix.lower() in IMAGE_EXTENSIONS)
+
+
 def contained_path(root, *parts):
     """Resolve a path and reject absolute/traversing paths outside root."""
     root = os.path.realpath(root)
@@ -38,6 +43,11 @@ def media_id(path):
 def fingerprint(path):
     stat = os.stat(path)
     return {'size': stat.st_size, 'mtime_ns': stat.st_mtime_ns}
+
+
+def estimated_added_at(stat):
+    """Best available estimate for files indexed before addition dates were stored."""
+    return getattr(stat, 'st_birthtime', 0) or stat.st_mtime
 
 
 def atomic_replace(source, destination):

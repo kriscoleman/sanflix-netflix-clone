@@ -1,16 +1,8 @@
 #!/usr/bin/env node
-/* SANFLIX launcher: one command from a fresh download to a running, opened app.
+/* Run with bun run dev to build the UI or npm run dev to use the bundled UI.
  *
- *   npm install
- *   npm run dev        # this computer only (http://127.0.0.1:5000), opens your browser
- *   npm start          # same, but other devices on your Wi-Fi can connect (they need the password)
- *
- * What it does, in order (each step is skipped when it is already done):
- *   1. finds Python 3.10+          4. creates sanflix.env with random secrets (never printed)
- *   2. creates .venv               5. scans your media/ folder (skipped with a hint if FFmpeg is missing)
- *   3. installs requirements.txt   6. starts the server and opens the browser when it answers
- *
- * Options:  --lan  --no-open  --no-scan  --setup-only  --port <n>  --hls (also prepare HLS in the background)
+ * Options: --lan --no-open --no-scan --setup-only --build-only --build-prebuilt
+ *          --prebuilt --classic --port <n> --hls
  * Environment: PYTHON (path to a specific Python), SANFLIX_PORT, SANFLIX_HOST.
  */
 const { spawn, spawnSync } = require("node:child_process");
@@ -25,6 +17,11 @@ const args = process.argv.slice(2);
 const flag = (name) => args.includes(name);
 const option = (name) => { const i = args.indexOf(name); return i >= 0 ? args[i + 1] : undefined; };
 const WINDOWS = process.platform === "win32";
+const DEFAULT_DEV_PORT = 5100;
+// Bun's package runner can use system Node to execute this file.
+const bunRunner = process.env.npm_config_user_agent?.startsWith("bun/") ? process.env.npm_execpath : null;
+const bun = process.versions.bun ? process.execPath : bunRunner;
+const PREBUILT_DIR = path.join("frontend", "prebuilt");
 
 const say = (text = "") => console.log(text);
 const step = (text) => console.log(`\n▶ ${text}`);
@@ -32,11 +29,18 @@ const warn = (text) => console.log(`  ! ${text}`);
 const fail = (text, code = 1) => { console.error(`\n✖ ${text}\n`); process.exit(code); };
 
 // ---------- 1. Python ----------
-function findPython() {
+function findPython(venvPython) {
   const candidates = [];
   if (process.env.PYTHON) candidates.push([process.env.PYTHON]);
+  if (fs.existsSync(venvPython)) candidates.push([venvPython]);
   candidates.push(["python3"], ["python"]);
   if (WINDOWS) candidates.push(["py", "-3"]);
+  else {
+    // Some installs expose only the versioned Python executable on PATH.
+    for (const command of ["python3.15", "python3.14", "python3.13", "python3.12", "python3.11", "python3.10"]) {
+      candidates.push([command]);
+    }
+  }
   for (const [command, ...prefix] of candidates) {
     const probe = spawnSync(command, [...prefix, "-c", "import sys; print('%d.%d' % sys.version_info[:2])"], { encoding: "utf8" });
     if (probe.status !== 0) continue;
@@ -50,12 +54,26 @@ function run(python, argv, options = {}) {
   return spawnSync(python.command, [...python.prefix, ...argv], { cwd: ROOT, stdio: "inherit", ...options });
 }
 
+function buildFrontend(outputDir = null) {
+  const options = { cwd: ROOT, stdio: "inherit" };
+  step("Installing frontend dependencies");
+  const installed = spawnSync(bun || "bun", ["install", "--frozen-lockfile"], options);
+  if (installed.error?.code === "ENOENT") fail("Bun was not found. Install it from https://bun.sh/.");
+  if (installed.status !== 0) fail("Installing frontend dependencies failed. See the Bun output above.");
+
+  step("Building the Astro interface");
+  const build = ["--bun", "run", "astro", "build"];
+  if (outputDir) build.push("--outDir", outputDir);
+  const built = spawnSync(bun || "bun", build, options);
+  if (built.status !== 0) fail("The Astro build failed. See the output above.");
+}
+
 // ---------- helpers ----------
 function freePort(start, host) {
   return new Promise((resolve) => {
     const attempt = (port, left) => {
       const server = net.createServer();
-      server.once("error", () => (left > 0 ? attempt(port + 1, left - 1) : resolve(null)));
+      server.once("error", () => (left > 0 && port < 65535 ? attempt(port + 1, left - 1) : resolve(null)));
       server.once("listening", () => server.close(() => resolve(port)));
       server.listen(port, host);
     };
@@ -63,12 +81,31 @@ function freePort(start, host) {
   });
 }
 
-function waitForServer(port, ms) {
+function serverUrl(host, port) {
+  if (host === "0.0.0.0") host = "127.0.0.1";
+  if (host === "::") host = "::1";
+  const address = host.includes(":") ? `[${host}]` : host;
+  return `http://${address}:${port}`;
+}
+
+function waitForBackend(url, ms) {
+  const endpoint = new URL("/api/network", url);
   const end = Date.now() + ms;
   return new Promise((resolve) => {
+    const retry = () => {
+      if (Date.now() >= end) resolve(false);
+      else setTimeout(poll, 250);
+    };
     const poll = () => {
-      const request = http.get({ host: "127.0.0.1", port, path: "/login", timeout: 1500 }, (response) => { response.resume(); resolve(true); });
-      request.on("error", () => (Date.now() < end ? setTimeout(poll, 500) : resolve(false)));
+      const request = http.get(endpoint, { timeout: 1500 }, (response) => {
+        response.resume();
+        const ready = response.headers.server === "sanflix" &&
+          response.headers["content-type"]?.startsWith("application/json") &&
+          [200, 401].includes(response.statusCode);
+        if (ready) resolve(true);
+        else retry();
+      });
+      request.on("error", retry);
       request.on("timeout", () => request.destroy());
     };
     poll();
@@ -80,11 +117,29 @@ function openBrowser(url) {
   try { spawn(command, argv, { stdio: "ignore", detached: true }).on("error", () => {}).unref(); } catch (_) { /* The address is printed anyway. */ }
 }
 
-(async () => {
+async function main() {
   say("SANFLIX — your library, your cinema");
 
+  if (flag("--build-prebuilt")) return buildFrontend(PREBUILT_DIR);
+  if (flag("--build-only")) return buildFrontend();
+
+  const classic = flag("--classic") || (!flag("--modern") && process.env.SANFLIX_UI === "classic");
+  const prebuilt = flag("--prebuilt") || !bun;
+  if (!classic) {
+    if (prebuilt) {
+      if (!fs.existsSync(path.join(ROOT, PREBUILT_DIR, "index.html"))) {
+        fail("The bundled Astro interface is missing. Update your checkout or regenerate it with bun run build:prebuilt.");
+      }
+      step("Using the bundled Astro interface");
+    } else {
+      buildFrontend();
+    }
+  }
+
+  const venvDir = path.join(ROOT, ".venv");
+  const venvPython = path.join(venvDir, WINDOWS ? "Scripts" : "bin", WINDOWS ? "python.exe" : "python");
   step("Checking Python");
-  const found = findPython();
+  const found = findPython(venvPython);
   if (!found) {
     fail("Python 3.10 or newer was not found.\n  Install it from https://www.python.org/downloads/ (on Windows tick \"Add python.exe to PATH\"),\n  then open a new terminal and run this again. You can also set PYTHON to the full path of python.");
   }
@@ -92,8 +147,6 @@ function openBrowser(url) {
 
   // ---------- 2 + 3. virtual environment and requirements ----------
   step("Preparing Python packages");
-  const venvDir = path.join(ROOT, ".venv");
-  const venvPython = path.join(venvDir, WINDOWS ? "Scripts" : "bin", WINDOWS ? "python.exe" : "python");
   let python = found;
   if (!fs.existsSync(venvPython)) {
     say("  Creating .venv (first run only)...");
@@ -125,12 +178,15 @@ function openBrowser(url) {
   } else {
     say("  sanflix.env found.");
   }
-  const check = run(python, ["serve.py", "--check"], { stdio: ["ignore", "pipe", "pipe"], encoding: "utf8" });
+  const check = run(python, ["serve.py", "--launcher-settings"], { stdio: ["ignore", "pipe", "pipe"], encoding: "utf8" });
   if (check.status !== 0) fail(`${String(check.stdout || "") + String(check.stderr || "")}`.trim() || "The settings are incomplete.", 2);
+  const settings = JSON.parse(check.stdout);
 
   // ---------- 5. media scan ----------
   const toolPath = WINDOWS && process.env.LOCALAPPDATA ? path.join(process.env.LOCALAPPDATA, "ffmpegio", "ffmpeg-downloader", "ffmpeg", "bin") : "";
   const childEnv = { ...process.env, PYTHONIOENCODING: "utf-8", PATH: toolPath && fs.existsSync(toolPath) ? toolPath + path.delimiter + process.env.PATH : process.env.PATH };
+  childEnv.SANFLIX_UI = classic ? "classic" : "modern";
+  childEnv.SANFLIX_UI_PREBUILT = prebuilt ? "1" : "0";
   for (const folder of ["media/movies", "media/series", "media/music", "database", "thumbnails"]) fs.mkdirSync(path.join(ROOT, folder), { recursive: true });
   const hasFfmpeg = ["ffmpeg", "ffprobe"].every((tool) => spawnSync(tool, ["-version"], { stdio: "ignore", env: childEnv }).status === 0);
   if (!hasFfmpeg) {
@@ -143,16 +199,20 @@ function openBrowser(url) {
     const scan = run(python, ["scan_media.py"], { env: childEnv });
     if (scan.status !== 0) warn("The scan reported a problem. The app will still start; your previous catalogue (if any) was kept.");
   }
-  if (flag("--setup-only")) { say("\nSetup finished. Start the app with: npm run dev"); return; }
+  if (flag("--setup-only")) { say(`\nSetup finished. Start the app with ${bun ? "bun" : "npm"} run dev.`); return; }
 
   // ---------- 6. server ----------
   const lan = flag("--lan") || process.env.npm_lifecycle_event === "start";
-  const host = process.env.SANFLIX_HOST || (lan ? "0.0.0.0" : "127.0.0.1");
-  const wantedPort = Number(option("--port") || process.env.SANFLIX_PORT || 5000);
+  const configuredHost = settings.host || (lan ? "0.0.0.0" : "127.0.0.1");
+  const host = configuredHost === "localhost" ? "127.0.0.1" : configuredHost;
+  const wantedPort = Number(option("--port") ?? settings.port ?? DEFAULT_DEV_PORT);
+  if (!Number.isInteger(wantedPort) || wantedPort < 1 || wantedPort > 65535) {
+    fail("Choose a port between 1 and 65535 with --port or SANFLIX_PORT.");
+  }
   const port = await freePort(wantedPort, host);
   if (!port) fail(`No free port found from ${wantedPort} upward.`);
   if (port !== wantedPort) warn(`Port ${wantedPort} is busy (is SANFLIX already running?), using ${port} instead.`);
-  const url = `http://localhost:${port}`;
+  const url = serverUrl(host, port);
 
   if (flag("--hls") && hasFfmpeg) {
     fs.mkdirSync(path.join(ROOT, "database"), { recursive: true });
@@ -161,18 +221,33 @@ function openBrowser(url) {
     say("  Preparing HLS in the background. Progress: database/hls-conversion.log");
   }
 
-  step(lan ? "Starting SANFLIX (other devices on your network can connect)" : "Starting SANFLIX (this computer only)");
-  const server = spawn(python.command, [...python.prefix, "serve.py"], { cwd: ROOT, stdio: "inherit", env: { ...childEnv, SANFLIX_HOST: host, SANFLIX_PORT: String(port) } });
-  const stop = () => { try { server.kill(); } catch (_) { /* already gone */ } };
+  const loopback = host === "127.0.0.1" || host === "::1";
+  step(loopback ? "Starting SANFLIX (this computer only)" : "Starting SANFLIX (other devices on your network can connect)");
+  const server = spawn(python.command, [...python.prefix, "serve.py", "--launcher"], { cwd: ROOT, stdio: "inherit", env: { ...childEnv, SANFLIX_HOST: host, SANFLIX_PORT: String(port) } });
+  let stopping = false;
+  const stop = () => {
+    stopping = true;
+    server.kill();
+  };
   process.on("SIGINT", stop);
   process.on("SIGTERM", stop);
-  server.on("exit", (code) => { say("\nSANFLIX stopped."); process.exit(code || 0); });
+  server.once("error", (error) => fail(`Could not start the Sanflix backend. ${error.message}`));
+  server.once("exit", (code) => {
+    say("\nSANFLIX stopped.");
+    process.exit(stopping ? 0 : code ?? 1);
+  });
 
-  if (await waitForServer(port, 60000)) {
-    say(`\n  SANFLIX is running at ${url}`);
-    say("  Press Ctrl+C to stop.");
-    if (!flag("--no-open")) openBrowser(url);
-  } else {
-    warn("The server did not answer within a minute. Check the messages above.");
+  if (!(await waitForBackend(url, 60000))) {
+    server.kill();
+    fail(`The Sanflix backend did not answer its API at ${url}. Check the messages above.`);
   }
-})().catch((error) => fail(error && error.stack ? error.stack : String(error)));
+  say(`\n  SANFLIX is running at ${url}`);
+  say("  Press Ctrl+C to stop.");
+  if (!flag("--no-open")) openBrowser(url);
+}
+
+if (require.main === module) {
+  main().catch((error) => fail(error && error.stack ? error.stack : String(error)));
+}
+
+module.exports = { serverUrl, waitForBackend };

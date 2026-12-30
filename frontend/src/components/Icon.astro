@@ -1,0 +1,11 @@
+---
+import { icons } from "@iconify-json/heroicons";
+interface Props {
+  name: string;
+  class?: string;
+}
+const { name, class: className } = Astro.props;
+const icon = icons.icons[name];
+if (!icon) throw new Error(`Unknown Heroicon: ${name}`);
+---
+<svg class:list={["icon", className]} viewBox={`0 0 ${icon.width ?? icons.width ?? 24} ${icon.height ?? icons.height ?? 24}`} aria-hidden="true" set:html={icon.body} />

@@ -1,4 +1,4 @@
-"""FLIXX: local browsing, sharing, and persistent media streaming."""
+"""Sanflix: local browsing, sharing, and persistent media streaming."""
 import gzip
 import hashlib
 import ipaddress
@@ -19,11 +19,12 @@ from concurrent.futures import ThreadPoolExecutor
 from types import SimpleNamespace
 from datetime import timedelta
 from html import unescape as html_unescape
+from io import BytesIO
 import urllib.error
 import urllib.request
 from urllib.parse import urlencode, urlsplit
 
-from flask import Flask, Response, abort, jsonify, redirect, render_template, request, send_file, send_from_directory, session
+from flask import Flask, Response, abort, jsonify, redirect, request, send_file, send_from_directory, session
 from flask.sessions import SecureCookieSessionInterface
 from werkzeug.exceptions import HTTPException
 from werkzeug.security import check_password_hash, generate_password_hash
@@ -34,11 +35,17 @@ import localgram
 import catalog_store
 import media_file_service
 import media_library_service
+import media_preview
 import metadata_service
+import modern_ui
 import security_config
 import youtube_stream
 import youtube_catalog
-from media_utils import AUDIO_EXTENSIONS, IMAGE_EXTENSIONS, MEDIA_EXTENSIONS, atomic_json, contained_path, fingerprint, media_id, read_json
+from media_utils import (
+    AUDIO_EXTENSIONS, IMAGE_EXTENSIONS, MEDIA_EXTENSIONS, VIDEO_EXTENSIONS,
+    atomic_json, contained_path, estimated_added_at, fingerprint, is_photo_item, media_id as catalog_media_id, read_json,
+)
+from generate_thumbnails import render_photo_jpeg
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 MEDIA_DIR = os.path.join(BASE_DIR, 'media')
@@ -65,6 +72,7 @@ except security_config.ConfigError as _error:
 
 app = Flask(__name__)
 app.config.update(
+    SANFLIX_APP_NAME=os.environ.get('SANFLIX_APP_NAME', '').strip() or 'Sanflix',
     MAX_CONTENT_LENGTH=10 * 1024 ** 3,
     SECRET_KEY=_settings.secret_key,
     SESSION_COOKIE_HTTPONLY=True, SESSION_COOKIE_SAMESITE='Lax',
@@ -83,6 +91,7 @@ app.config.update(
 )
 _dev_generated = dict(_settings.generated)
 del _settings
+modern_ui.init_app(app)
 _library_cache = {'data': None, 'mtime': None, 'etag': None}
 _library_lock = threading.Lock()
 _codec_cache = {}
@@ -103,11 +112,10 @@ def csrf_token():
         session['csrf_token'] = secrets.token_hex(24)
     return session['csrf_token']
 
-# The developer credit shown (and linked) on every page; change it here only.
-DEVELOPER_NAME = 'Santhosh A · @A-Santhosh-Hub'
-DEVELOPER_URL = 'https://github.com/A-Santhosh-Hub'
-
-app.context_processor(lambda: {'csrf_token': csrf_token, 'developer_name': DEVELOPER_NAME, 'developer_url': DEVELOPER_URL})
+app.context_processor(lambda: {
+    'app_name': app.config['SANFLIX_APP_NAME'],
+    'csrf_token': csrf_token,
+})
 
 def peer_is_loopback():
     try:
@@ -265,7 +273,7 @@ def protect_requests():
         expected = session.get('csrf_token', '')
         if not expected or not secrets.compare_digest(str(supplied), expected):
             return jsonify(error='Your session expired. Reload this page and try again.'), 403
-    if request.endpoint in {'static', 'login', 'admin_login'} or request.endpoint in localgram.PUBLIC_ENDPOINTS:
+    if request.endpoint in {'static', 'login', 'admin_login', 'frontend_asset', 'switch_interface'} or request.endpoint in localgram.PUBLIC_ENDPOINTS:
         return None
     if session.get('viewer') or session.get('admin') or is_trusted_local_browser():
         return None
@@ -278,7 +286,7 @@ def response_headers(response):
     response.headers['X-Content-Type-Options'] = 'nosniff'
     response.headers.setdefault('Referrer-Policy', 'same-origin')
     response.headers['X-Frame-Options'] = 'SAMEORIGIN'
-    if request.endpoint != 'static':
+    if request.endpoint not in {'static', 'frontend_asset'}:
         # Do not leak authenticated content through shared proxy caches.
         current = response.headers.get('Cache-Control', 'no-cache').replace('public', 'private')
         response.headers['Cache-Control'] = current if 'private' in current else 'private, ' + current
@@ -310,7 +318,7 @@ def login():
             target = request.args.get('next', '/')
             return redirect(target if target.startswith('/') and not target.startswith('//') and '\\' not in target else '/')
         error = 'Incorrect password. Please try again.'
-    return render_template('login.html', error=error), 401 if error else 200
+    return modern_ui.render_page('login', error=error), 401 if error else 200
 
 @app.post('/api/admin/login')
 def admin_login():
@@ -324,6 +332,19 @@ def logout():
     session.clear()
     return redirect('/login')
 
+def _fill_catalog_addition_dates(items):
+    for item in items:
+        relative = item.get('file')
+        if item.get('added_at') or not isinstance(relative, str) or not relative:
+            continue
+        try:
+            stat = os.stat(contained_path(MEDIA_DIR, os.path.join(BASE_DIR, relative)))
+        except (OSError, ValueError):
+            continue
+        item['added_at'] = estimated_added_at(stat)
+        item.setdefault('mtime_ns', stat.st_mtime_ns)
+
+
 def load_library():
     with _library_lock:
         raw = None
@@ -336,6 +357,7 @@ def load_library():
                 raw = read_json(DATABASE_FILE)
                 if not isinstance(raw, list) or any(not isinstance(x, dict) for x in raw):
                     raise ValueError('Catalog must be a list of media objects')
+                _fill_catalog_addition_dates(raw)
                 _library_cache.update(data=raw, mtime=stamp)
         except FileNotFoundError:
             raw = _library_cache['data'] or []
@@ -392,7 +414,7 @@ def gzip_response(response):
 
 @app.get('/')
 def index():
-    return render_template('index.html')
+    return modern_ui.render_page('index')
 
 @app.get('/player/<media_id>')
 def player(media_id):
@@ -402,7 +424,7 @@ def player(media_id):
     if (not return_to.startswith('/') or return_to.startswith('//') or parsed_return.scheme or
             parsed_return.netloc or '\\' in return_to or any(ord(char) < 32 for char in return_to)):
         return_to = '/'
-    return render_template('player.html', media_id=media_id, return_to=return_to)
+    return modern_ui.render_page('player', media_id=media_id, return_to=return_to)
 
 @app.get('/api/network')
 def api_network():
@@ -422,7 +444,7 @@ def youtube_api_key():
 
 @app.get('/youtube')
 def youtube_page():
-    return render_template('youtube.html', search_enabled=True)
+    return modern_ui.render_page('youtube', search_enabled=True)
 
 
 # The Hub plays files chosen on the visitor's own device and, only when the owner shares them, sends
@@ -433,8 +455,8 @@ HUB_CSP = ("default-src 'none'; script-src 'self'; style-src 'self'; img-src 'se
 
 @app.get('/hub')
 def hub_page():
-    response = app.make_response(render_template('hub.html'))
-    response.headers['Content-Security-Policy'] = HUB_CSP
+    response = app.make_response(modern_ui.render_page('hub'))
+    response.headers['Content-Security-Policy'] = HUB_CSP + ("; font-src 'self'" if modern_ui.modern_enabled() else "")
     return response
 
 @app.get('/tv')
@@ -746,9 +768,9 @@ def api_admin_tag_category_update(category):
 def api_admin_tags():
     _require_admin()
     path = _catalog_path()
-    if request.method == 'GET':
-        return jsonify(catalog_store.list_tags(path))
     try:
+        if request.method == 'GET':
+            return api_tags()
         tag = catalog_store.save_tag(path, request.get_json(silent=True) or {})
     except ValueError as error:
         return jsonify(error=str(error)), 400
@@ -768,7 +790,11 @@ def api_admin_tag_update(tag_id):
 @app.delete('/api/admin/tags/<tag_id>')
 def api_admin_tag_delete(tag_id):
     _require_admin()
-    return (jsonify(success=True), 200) if catalog_store.delete_tag(_catalog_path(), tag_id) else (jsonify(error='Tag was not found.'), 404)
+    try:
+        deleted = catalog_store.delete_tag(_catalog_path(), tag_id, request.args.get('scope', 'video'))
+    except ValueError as error:
+        return jsonify(error=str(error)), 400
+    return (jsonify(success=True), 200) if deleted else (jsonify(error='Tag was not found.'), 404)
 
 
 @app.post('/api/admin/tags/assign')
@@ -776,11 +802,15 @@ def api_admin_tag_assign():
     _require_admin()
     body = request.get_json(silent=True) or {}
     item_ids = body.get('item_ids') or ([body.get('item_id')] if body.get('item_id') else [])
-    known = {item['id'] for item in load_library()}
+    known = {item['id']: item for item in load_library()}
     if any(item_id not in known for item_id in item_ids):
         return jsonify(error='One or more media items were not found.'), 404
     try:
-        catalog_store.assign_tags(_catalog_path(), item_ids, body.get('tag_ids', []), body.get('mode', 'replace'))
+        scopes = {'photo' if is_photo_item(known[item_id]) else 'video' for item_id in item_ids}
+        if len(scopes) > 1:
+            raise ValueError('Select photos or videos from a single media type to assign tags.')
+        catalog_store.assign_tags(_catalog_path(), item_ids, body.get('tag_ids', []), body.get('mode', 'replace'),
+                                  scope=next(iter(scopes), 'video'))
     except ValueError as error:
         return jsonify(error=str(error)), 400
     return jsonify(success=True)
@@ -794,7 +824,13 @@ def api_channels():
 
 @app.get('/api/tags')
 def api_tags():
-    return jsonify(catalog_store.list_tags(_catalog_path()))
+    scope = request.args.get('scope', 'video')
+    if scope == 'photo':
+        load_library()  # Migrate assignments from catalogs that used shared tags.
+    try:
+        return jsonify(catalog_store.list_tags(_catalog_path(), scope))
+    except ValueError as error:
+        return jsonify(error=str(error)), 400
 
 
 @app.route('/api/admin/channels', methods=['GET', 'POST'])
@@ -803,8 +839,10 @@ def api_admin_channels():
     path = _catalog_path()
     if request.method == 'GET':
         return jsonify(catalog_store.list_channels(path))
+    body = request.get_json(silent=True) or {}
     try:
-        channel = catalog_store.save_channel(path, request.get_json(silent=True) or {})
+        item_ids = _channel_item_ids(body['item_ids']) if 'item_ids' in body else None
+        channel = catalog_store.save_channel(path, body, item_ids=item_ids)
     except ValueError as error:
         return jsonify(error=str(error)), 400
     return jsonify(channel), 201
@@ -826,19 +864,31 @@ def api_admin_channel_delete(channel_id):
     return (jsonify(success=True), 200) if catalog_store.delete_channel(_catalog_path(), channel_id) else (jsonify(error='Channel was not found.'), 404)
 
 
-@app.put('/api/admin/channels/<channel_id>/items')
+def _channel_item_ids(values):
+    if not isinstance(values, list) or any(not isinstance(value, str) or not value for value in values):
+        raise ValueError('Provide a list of media IDs.')
+    if values:
+        known = {item['id'] for item in load_library()}
+        if not set(values).issubset(known):
+            abort(404, description='One or more media items were not found.')
+    return values
+
+
+@app.route('/api/admin/channels/<channel_id>/items', methods=['PUT', 'PATCH'])
 def api_admin_channel_items(channel_id):
     _require_admin()
     body = request.get_json(silent=True) or {}
-    item_ids = body.get('item_ids') or []
-    known = {item['id'] for item in load_library()}
-    if any(item_id not in known for item_id in item_ids):
-        return jsonify(error='One or more media items were not found.'), 404
+    mode = body.get('mode') if request.method == 'PATCH' else 'replace'
+    if request.method == 'PATCH' and mode not in ('add', 'remove'):
+        return jsonify(error='Choose add or remove to change channel membership.'), 400
     try:
-        updated = catalog_store.set_channel_items(_catalog_path(), channel_id, item_ids)
+        item_ids = _channel_item_ids(body.get('item_ids', []))
+        updated = catalog_store.set_channel_items(_catalog_path(), channel_id, item_ids, mode)
     except ValueError as error:
         return jsonify(error=str(error)), 400
-    return (jsonify(success=True), 200) if updated else (jsonify(error='Channel was not found.'), 404)
+    if updated is False:
+        return jsonify(error='Channel was not found.'), 404
+    return jsonify(success=True, items=updated) if request.method == 'PATCH' else jsonify(success=True)
 
 
 def _item_library_and_relative(item):
@@ -997,7 +1047,7 @@ def api_admin_media_rename(media_id):
         old_relative, new_relative = media_file_service.rename_in_library(library, relative, body.get('filename'))
         if library['managed']:
             new_file = os.path.relpath(os.path.join(library['root'], *new_relative.split('/')), BASE_DIR).replace('\\', '/')
-            new_id = scan_media.generate_id(new_file)
+            new_id = catalog_media_id(new_file)
             _rewrite_managed_catalog(media_id, {media_id: {'id': new_id, 'file': new_file, 'filename': os.path.basename(new_file)}})
             return jsonify(find_item(new_id))
         catalog_store.rename_catalog_item(path, media_id, library['id'], old_relative, new_relative)
@@ -1027,7 +1077,7 @@ def api_admin_media_move(media_id):
         os.rename(media_file_service.resolve_in_library(library, old_relative), destination)
         if library['managed']:
             new_file = os.path.relpath(destination, BASE_DIR).replace('\\', '/')
-            new_id = scan_media.generate_id(new_file)
+            new_id = catalog_media_id(new_file)
             _rewrite_managed_catalog(media_id, {media_id: {'id': new_id, 'file': new_file, 'filename': os.path.basename(new_file)}})
             return jsonify(find_item(new_id))
         catalog_store.rename_catalog_item(catalog_path, media_id, library['id'], old_relative, new_relative)
@@ -1084,7 +1134,7 @@ def api_admin_library_rename_directory(library_id):
                 if file_path == old_base or file_path.startswith(old_base + '/'):
                     suffix = file_path[len(old_base):]
                     new_file = new_base + suffix
-                    new_id = scan_media.generate_id(new_file)
+                    new_id = catalog_media_id(new_file)
                     changes[item['id']] = {'id': new_id, 'file': new_file, 'filename': os.path.basename(new_file)}
             _rewrite_managed_catalog(None, changes)
         else:
@@ -1140,7 +1190,7 @@ def admin_upload():
             return jsonify(error='A file with this name already exists. Rename your upload.'), 409
         relative = os.path.relpath(destination, BASE_DIR).replace('\\', '/')
         request_scan()
-        return jsonify(success=True, id=media_id(relative), message='Upload saved. Updating the library.'), 202
+        return jsonify(success=True, id=catalog_media_id(relative), message='Upload saved. Updating the library.'), 202
     finally:
         Path(temporary).unlink(missing_ok=True)
 
@@ -1178,6 +1228,7 @@ def get_file_codecs(filepath):
                        'channels': track.get('channels'),
                        'default': bool(track.get('disposition', {}).get('default'))})
     info = {'video': video.get('codec_name') if video else None,
+            'upscale_dimensions': hls_manager.upscale_dimensions(video),
             'audio': audio.get('codec_name') if audio else None,
             'video_index': video['index'] if video else None,
             'audio_index': audio['index'] if audio else None,
@@ -1232,12 +1283,19 @@ def stream_info(media_id):
     variant = audio_variant(info)
     audio = next((t for t in info['audio_tracks'] if t['index'] == index), {})
     ready, local = hls_manager.playlist_ready(HLS_DIR, media_id, path, variant), is_local_request()
+    dimensions = info.get('upscale_dimensions')
+    upscale = None
+    if dimensions:
+        upscale = {'width': dimensions[0], 'height': dimensions[1], 'playlist': None}
+        if hls_manager.playlist_ready(HLS_DIR, media_id, path, variant, upscale=True):
+            upscale['playlist'] = hls_manager.playlist_url(media_id, variant, upscale=True)
     return jsonify(strategy=strategy, video_codec=info['video'], audio_codec=audio.get('codec'),
                    audio_tracks=info['audio_tracks'], selected_audio_index=index,
                    container=info['container'], seekable=strategy == 'direct', hls_supported=True,
                    hls_ready=ready, is_local=local,
                    use_hls_auto=ready and (not local or strategy != 'direct'),
                    live_max_height=LIVE_MAX_HEIGHT,
+                   upscale_1080=upscale,
                    hls_playlist=hls_manager.playlist_url(media_id, variant) if ready else None)
 
 @app.get('/stream/<path:filepath>')
@@ -1246,6 +1304,10 @@ def stream_video(filepath):
     if not is_catalogued(filepath):
         abort(404)
     if Path(path).suffix.lower() in IMAGE_EXTENSIONS:
+        if request.args.get('format') == 'display' and Path(path).suffix.lower() in {'.tif', '.tiff', '.heic'}:
+            display = render_photo_jpeg(path, THUMBNAILS_DIR, thumbnail=False)
+            if display:
+                return send_file(display, mimetype='image/jpeg', conditional=True)
         return send_file(path, conditional=True, mimetype=mimetypes.guess_type(path)[0] or 'application/octet-stream')
     selected_audio(get_file_codecs(path))
     strategy = get_stream_strategy(path)
@@ -1254,6 +1316,21 @@ def stream_video(filepath):
     if strategy == 'direct':
         return direct_stream(path)
     return remux_stream(path) if strategy == 'remux' else transcode_stream(path)
+
+
+@app.get('/preview/<media_id>')
+def preview_video(media_id):
+    item = find_item(media_id)
+    path = media_path(item.get('file'))
+    if Path(path).suffix.lower() not in VIDEO_EXTENSIONS:
+        abort(404)
+    try:
+        clip = media_preview.video_preview(path, item.get('duration_seconds'))
+    except subprocess.CalledProcessError:
+        abort(404)
+    except (OSError, ValueError, subprocess.TimeoutExpired):
+        abort(503)
+    return send_file(BytesIO(clip), mimetype='video/mp4', conditional=True)
 
 def direct_stream(full_path):
     # Werkzeug implements conditional, suffix, open-ended and invalid ranges.
@@ -1340,8 +1417,8 @@ def cleanup_old_hls():
     """Completed generations persist; no destructive age-based startup cleanup."""
     os.makedirs(HLS_DIR, exist_ok=True)
 
-def start_hls_transcode(media_id, full_path, force_transcode=False, force=False, audio_index=None):
-    job_key = (media_id, audio_index)
+def start_hls_transcode(media_id, full_path, force_transcode=False, force=False, audio_index=None, *, upscale=False):
+    job_key = (media_id, audio_index, upscale)
     with _hls_lock:
         pending = _hls_jobs.get(job_key)
         if pending and not pending.done():
@@ -1354,7 +1431,7 @@ def start_hls_transcode(media_id, full_path, force_transcode=False, force=False,
         def worker():
             try:
                 hls_manager.convert(HLS_DIR, media_id, full_path, force=force,
-                                    force_transcode=force_transcode, audio_index=audio_index)
+                                    force_transcode=force_transcode, audio_index=audio_index, upscale=upscale)
             except Exception:
                 app.logger.exception('HLS conversion failed for %s', media_id)
         _hls_jobs[job_key] = _hls_executor.submit(worker)
@@ -1371,27 +1448,37 @@ def hls_all_status():
         items.append({'id': item['id'], 'title': item.get('title', ''), 'hls_ready': ready})
     return jsonify(total=len(items), ready=sum(i['hls_ready'] for i in items), items=items)
 
+def _hls_selection(media_id):
+    path = media_path(find_item(media_id).get('file'))
+    info = get_file_codecs(path)
+    requested = request.args.get('upscale')
+    if requested not in (None, '1080'):
+        abort(400, description='Choose 1080p upscaling.')
+    upscale = requested is not None
+    if upscale and not info.get('upscale_dimensions'):
+        abort(400, description='This video is not eligible for 1080p upscaling.')
+    return path, audio_variant(info), upscale
+
+
 @app.post('/api/hls/start/<media_id>')
 def hls_start(media_id):
-    path = media_path(find_item(media_id).get('file'))
-    variant = audio_variant(get_file_codecs(path))
+    path, variant, upscale = _hls_selection(media_id)
     force = request.args.get('force') == '1'
-    if not force and hls_manager.playlist_ready(HLS_DIR, media_id, path, variant):
-        return jsonify(status='ready', playlist=hls_manager.playlist_url(media_id, variant))
-    status = hls_manager.job_status(HLS_DIR, media_id, path, variant)
+    if not force and hls_manager.playlist_ready(HLS_DIR, media_id, path, variant, upscale=upscale):
+        return jsonify(status='ready', playlist=hls_manager.playlist_url(media_id, variant, upscale=upscale))
+    status = hls_manager.job_status(HLS_DIR, media_id, path, variant, upscale=upscale)
     if status['status'] in {'queued', 'processing'}:
         return jsonify(status)
-    start_hls_transcode(media_id, path, force=force, audio_index=variant)
+    start_hls_transcode(media_id, path, force=force, audio_index=variant, upscale=upscale)
     return jsonify(status='queued'), 202
 
 @app.get('/api/hls/status/<media_id>')
 def hls_status(media_id):
-    path = media_path(find_item(media_id).get('file'))
-    variant = audio_variant(get_file_codecs(path))
+    path, variant, upscale = _hls_selection(media_id)
     with _hls_lock:
-        future = _hls_jobs.get((media_id, variant))
+        future = _hls_jobs.get((media_id, variant, upscale))
         in_queue = future is not None and not future.done()
-    status = hls_manager.job_status(HLS_DIR, media_id, path, variant)
+    status = hls_manager.job_status(HLS_DIR, media_id, path, variant, upscale=upscale)
     if in_queue and status['status'] not in {'processing', 'queued'}:
         status = {'status': 'queued'}
     return jsonify(status)
@@ -1404,9 +1491,7 @@ def serve_hls_file(media_id, filename):
         path = contained_path(folder, filename)
     except ValueError:
         abort(403)
-    is_playlist = filename == 'playlist.m3u8' or (
-        filename.startswith('audio-') and filename.split('/')[0][6:].isdigit()
-        and filename.count('/') == 1 and filename.endswith('/playlist.m3u8'))
+    is_playlist = re.fullmatch(rf'(?:{hls_manager.UPSCALE_VARIANT}/)?(?:audio-[0-9]+/)?playlist\.m3u8', filename)
     if not is_playlist and not filename.endswith('.ts'):
         abort(404)
     if not os.path.isfile(path):
@@ -1461,8 +1546,9 @@ hubroom.init_app(app, SimpleNamespace(
     database_path=lambda: os.environ.get('SANFLIX_HUB_DB') or os.path.join(BASE_DIR, 'database', 'hubroom.sqlite3'),
     https=lambda: request_is_https()))
 
-def announce():
-    print(f'FLIXX - http://localhost:{listen_port()}')
+def announce(*, show_local_url=True):
+    if show_local_url:
+        print(f"{app.config['SANFLIX_APP_NAME']} - http://localhost:{listen_port()}")
     urls = network_urls()
     if urls:
         print('Other devices on the same Wi-Fi/network can open:')

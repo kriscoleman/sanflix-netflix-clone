@@ -66,7 +66,7 @@ def load(environ):
             problems.append(f'{SECRET_VAR} must be at least {MIN_SECRET_LENGTH} characters.')
     if problems:
         raise ConfigError(
-            'FLIXX cannot start safely:\n  - ' + '\n  - '.join(problems) +
+            'Sanflix cannot start safely:\n  - ' + '\n  - '.join(problems) +
             '\nRun "python make_secrets.py" to create sanflix.env, or set these environment variables.'
             '\nFor local development only, set SANFLIX_DEV=1.')
     return Settings(values[VIEW_VAR], values[SECRET_VAR], development, generated)

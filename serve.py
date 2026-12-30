@@ -3,6 +3,7 @@
     python serve.py            start the server
     python serve.py --check    only verify the configuration, then exit (0 = ready, 2 = not ready)
 """
+import json
 import os
 import sys
 
@@ -23,6 +24,13 @@ def main(argv):
     except security_config.ConfigError as error:
         print(error)
         return 2
+    if '--launcher-settings' in argv:
+        # The launcher needs the bind preferences without reading the secret values.
+        print(json.dumps({
+            'host': os.environ.get('SANFLIX_HOST'),
+            'port': os.environ.get('SANFLIX_PORT'),
+        }))
+        return 0
     if '--check' in argv:
         print('Configuration is valid.')
         return 0
@@ -33,7 +41,7 @@ def main(argv):
         return 2
     if hasattr(sys.stdout, 'reconfigure'):
         sys.stdout.reconfigure(encoding='utf-8', errors='replace')
-    sanflix.announce()
+    sanflix.announce(show_local_url='--launcher' not in argv)
     sanflix.cleanup_old_hls()
     sanflix.start_library_monitor()
     print('Serving with Waitress. Press Ctrl+C to stop.')

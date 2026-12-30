@@ -11,10 +11,14 @@ import subprocess
 import re
 import hashlib
 import shutil
+import time
 from pathlib import Path
-from generate_thumbnails import generate_thumbnail
+from generate_thumbnails import generate_thumbnail, render_photo_jpeg
 from poster_fetcher import artwork_for
-from media_utils import AUDIO_EXTENSIONS, IMAGE_EXTENSIONS, MEDIA_EXTENSIONS, VIDEO_EXTENSIONS, atomic_json, contained_path, file_lock
+from media_utils import (
+    AUDIO_EXTENSIONS, IMAGE_EXTENSIONS, MEDIA_EXTENSIONS, VIDEO_EXTENSIONS,
+    atomic_json, contained_path, estimated_added_at, file_lock, read_json,
+)
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 MEDIA_DIR = os.path.join(BASE_DIR, "media")
@@ -208,10 +212,20 @@ def scan_file(filepath, media_root, content_type="mixed", *, series_root=False, 
         relative = os.path.relpath(filepath, media_root).replace("\\", "/")
         filename = os.path.basename(filepath)
         size = os.path.getsize(filepath)
+        # Keep older or unsupported still-image formats indexed even if FFmpeg can't decode them.
+        metadata = get_metadata(filepath) or {}
+        image = next((stream for stream in metadata.get("streams", []) if stream.get("codec_type") == "video"), {})
+        width, height = image.get("width"), image.get("height")
+        rotation = next((side["rotation"] for side in image.get("side_data_list", []) if "rotation" in side), 0)
+        if rotation % 180:
+            width, height = height, width
+        thumbnail = render_photo_jpeg(filepath)
+        thumbnail_url = f"thumbnails/{os.path.basename(thumbnail)}" if thumbnail else None
         return {"id": generate_id(relative), "title": clean_title(filename), "filename": filename,
                 "duration": "Unknown", "duration_seconds": 0, "resolution": "Photo", "bitrate": "Unknown",
                 "codec": Path(filepath).suffix[1:].upper(), "size": format_size(size), "size_bytes": size,
-                "thumbnail": None, "category": "photo", "media_type": "image", "relative_path": relative}
+                "width": width, "height": height, "thumbnail": thumbnail_url,
+                "category": "photo", "media_type": "image", "relative_path": relative}
     metadata = get_metadata(filepath, strict=strict_probe)
     streams = metadata.get("streams", []) if metadata else []
     if not metadata or not any(stream.get("codec_type") in {"video", "audio"} for stream in streams):
@@ -365,7 +379,16 @@ def _scan_media():
         print("     media/music/     - for music videos")
 
     library = []
-    video_count = 0
+    file_count = 0
+    try:
+        stored = read_json(DATABASE_FILE)
+    except (FileNotFoundError, ValueError):
+        stored = None
+    known = None
+    if isinstance(stored, list):
+        known = {entry['file']: entry for entry in stored
+                 if isinstance(entry, dict) and isinstance(entry.get('file'), str)}
+    scan_started = time.time()
 
     print(f"\n[*] Scanning: {MEDIA_DIR}\n")
 
@@ -382,9 +405,18 @@ def _scan_media():
             except ValueError:
                 continue
             rel_path = os.path.relpath(filepath, BASE_DIR).replace("\\", "/")
-            video_count += 1
+            file_count += 1
 
-            print(f"[{video_count}] {filename}")
+            print(f"[{file_count}] {filename}")
+
+            stat = os.stat(filepath)
+            previous = known.get(rel_path) if known is not None else None
+            added_at = scan_started if previous is None and known is not None else (previous or {}).get('added_at') or estimated_added_at(stat)
+            if ext in IMAGE_EXTENSIONS:
+                entry = scan_file(filepath, MEDIA_DIR)
+                entry.update(id=generate_id(rel_path), file=rel_path, added_at=added_at, mtime_ns=stat.st_mtime_ns)
+                library.append(entry)
+                continue
 
             # Get metadata
             metadata = get_metadata(filepath)
@@ -434,7 +466,7 @@ def _scan_media():
                 resolution = 'Audio'
 
             # File size
-            file_size = os.path.getsize(filepath)
+            file_size = stat.st_size
 
             # Generate thumbnail
             thumbnail = None if audio_only else generate_thumbnail(filepath, duration_seconds=duration)
@@ -452,6 +484,8 @@ def _scan_media():
                 "codec": codec,
                 "size": format_size(file_size),
                 "size_bytes": file_size,
+                "added_at": added_at,
+                "mtime_ns": stat.st_mtime_ns,
                 "thumbnail": thumbnail,
                 "category": category,
                 "media_type": 'audio' if audio_only else 'video',
@@ -502,7 +536,7 @@ def _scan_media():
 
     print("=" * 60)
     print(f"  Scan complete!")
-    print(f"  Videos found: {video_count}")
+    print(f"  Media files indexed: {len(library)}")
     print(f"  Database saved: {DATABASE_FILE}")
     print("=" * 60)
 
